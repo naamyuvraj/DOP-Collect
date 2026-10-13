@@ -293,8 +293,10 @@ class PortalSyncEngine {
         .contains('true');
   }
 
-  static bool _hasAccountTable(String html) =>
-      PortalDom.classify(html) == PortalScreen.list;
+  static bool _hasAccountTable(String html) {
+    final s = PortalDom.classify(html);
+    return s == PortalScreen.list || s == PortalScreen.fullList;
+  }
 
   static int totalPages(String html) {
     final m = PortalDom.pageOfRe.firstMatch(html);
@@ -430,6 +432,7 @@ class PortalSyncEngine {
     var idleRounds = 0;
     var dumped = false;
     var wentBack = false;
+    var enquireClicked = false;
 
     _t('walk: start, budget ${stepTimeout.inSeconds}s');
     while (DateTime.now().isBefore(deadline)) {
@@ -483,6 +486,22 @@ class PortalSyncEngine {
         continue;
       }
 
+      if (enquireClicked) {
+        // Enquire has already been clicked. Finacle takes 20-45 seconds to generate
+        // and return the 500-account summary table. Never click Enquire a second
+        // time while waiting, as concurrent / double-post requests collide on the
+        // server and trigger double-post errors or session terminations.
+        _t('walk: Enquire already clicked — waiting for account list');
+        await _awaitLoad(_navSlice(deadline, cap: const Duration(seconds: 15)));
+        await _settle();
+        if (await _onListPage()) return NavResult(true, hops: clicks);
+        if (await _isSessionExpired()) {
+          return NavResult(false, failure: NavFailure.sessionExpired, hops: clicks);
+        }
+        if (idleRounds++ >= 3) return NavResult(false, hops: clicks);
+        continue;
+      }
+
       // On an unknown screen a load may simply still be painting. Give it the
       // wait it would have got after a click before deciding anything.
       if (screen == PortalScreen.unknown) {
@@ -523,6 +542,9 @@ class PortalSyncEngine {
           action = 'Accounts (fallback)';
         }
       }
+      if (action.contains('Enquire')) {
+        enquireClicked = true;
+      }
       _t('walk: clicked $action -> ${moved ? "landed" : "nothing to click"}');
 
       if (!moved) {
@@ -545,11 +567,16 @@ class PortalSyncEngine {
       // Wait for the page to BECOME something else, then hold still. This is
       // what stops the next loop clicking on top of an in-flight navigation —
       // which is what the four wasted clicks on the live portal actually were.
+      // For Enquire, Finacle takes 20-45 seconds to generate the large account list table,
+      // so give it a generous patience budget (up to 50 seconds), while Accounts menu click
+      // uses the standard 25s patience.
+      final waitCap = action.contains('Enquire') ? const Duration(seconds: 50) : _clickPatience;
       final arrived = await _waitForPageChange(
-          before, _navSlice(deadline, cap: _clickPatience));
+          before, _navSlice(deadline, cap: waitCap));
       _pageLoad = null;
       _t('walk: page ${arrived ? "changed" : "did NOT change"} after click');
       await _settle();
+      if (await _onListPage()) return NavResult(true, hops: clicks);
       // Back off between clicks, but never past the walk's own deadline — the
       // agent is waiting, and overshooting the budget is how "it just sits
       // there" turns into a support call.
@@ -770,15 +797,7 @@ class PortalSyncEngine {
         for (var i = 0; i < els.length; i++) {
           var el = els[i];
           if (el.disabled) continue;
-          var target = el.closest('a') || el;
-          target.click();
-          if (target.tagName === 'A' && target.href && (!target.getAttribute('onclick') || target.getAttribute('onclick') === '')) {
-            try {
-              if (target.href.indexOf('javascript:') !== 0) {
-                window.location.href = target.href;
-              }
-            } catch(e) {}
-          }
+          (el.closest('a') || el).click();
           return 'true';
         }
         return 'false';
@@ -821,13 +840,6 @@ class PortalSyncEngine {
             var tag = (target.tagName || '').toLowerCase();
             if (tag !== 'a' && tag !== 'button' && tag !== 'input') continue;
             target.click();
-            if (tag === 'a' && target.href && (!target.getAttribute('onclick') || target.getAttribute('onclick') === '')) {
-              try {
-                if (target.href.indexOf('javascript:') !== 0) {
-                  window.location.href = target.href;
-                }
-              } catch(e) {}
-            }
             return 'true';
           }
         }
