@@ -311,8 +311,16 @@ class PortalDom {
     if (hasAccountHeader && html.contains('id="SummaryList"')) {
       return PortalScreen.fullList;
     }
-    if (html.contains('AgentAccountHomePage')) return PortalScreen.accountsHome;
-    if (html.contains('RMDashboard') || html.contains('HREF_Accounts')) {
+    if (html.contains('AgentAccountHomePage') ||
+        lower.contains('agent enquire & update') ||
+        lower.contains('agent enquire and update') ||
+        lower.contains('enquire & update screen') ||
+        html.contains('HREF_Agent Enquire') ||
+        html.contains('id="Agent Enquire')) {
+      return PortalScreen.accountsHome;
+    }
+    if (html.contains('RMDashboard') ||
+        (html.contains('HREF_Accounts') && !lower.contains('enquire'))) {
       return PortalScreen.dashboard;
     }
     return PortalScreen.unknown;

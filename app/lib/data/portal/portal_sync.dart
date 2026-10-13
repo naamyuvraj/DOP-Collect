@@ -500,11 +500,30 @@ class PortalSyncEngine {
       // [_waitForPageChange] — but a change in this can.
       final before = await _pageSignature();
       _pageLoad = Completer<void>();
-      final moved = screen == PortalScreen.dashboard
-          ? await _clickAccountsMenu()
-          : await _clickEnquireLink();
-      _t('walk: clicked ${screen == PortalScreen.dashboard ? "Accounts" : "Enquire"}'
-          ' -> ${moved ? "landed" : "nothing to click"}');
+      var moved = false;
+      String action;
+      if (screen == PortalScreen.accountsHome) {
+        moved = await _clickEnquireLink();
+        action = 'Enquire';
+      } else if (screen == PortalScreen.dashboard) {
+        // If Enquire link is already in the DOM, click it; otherwise click Accounts.
+        if (await _clickEnquireLink()) {
+          moved = true;
+          action = 'Enquire (early)';
+        } else {
+          moved = await _clickAccountsMenu();
+          action = 'Accounts';
+        }
+      } else {
+        if (await _clickEnquireLink()) {
+          moved = true;
+          action = 'Enquire (fallback)';
+        } else {
+          moved = await _clickAccountsMenu();
+          action = 'Accounts (fallback)';
+        }
+      }
+      _t('walk: clicked $action -> ${moved ? "landed" : "nothing to click"}');
 
       if (!moved) {
         // NOTHING TO CLICK IS NOT THE SAME AS NOWHERE TO GO. The Enquire link
@@ -751,7 +770,15 @@ class PortalSyncEngine {
         for (var i = 0; i < els.length; i++) {
           var el = els[i];
           if (el.disabled) continue;
-          (el.closest('a') || el).click();
+          var target = el.closest('a') || el;
+          target.click();
+          if (target.tagName === 'A' && target.href && (!target.getAttribute('onclick') || target.getAttribute('onclick') === '')) {
+            try {
+              if (target.href.indexOf('javascript:') !== 0) {
+                window.location.href = target.href;
+              }
+            } catch(e) {}
+          }
           return 'true';
         }
         return 'false';
@@ -794,6 +821,13 @@ class PortalSyncEngine {
             var tag = (target.tagName || '').toLowerCase();
             if (tag !== 'a' && tag !== 'button' && tag !== 'input') continue;
             target.click();
+            if (tag === 'a' && target.href && (!target.getAttribute('onclick') || target.getAttribute('onclick') === '')) {
+              try {
+                if (target.href.indexOf('javascript:') !== 0) {
+                  window.location.href = target.href;
+                }
+              } catch(e) {}
+            }
             return 'true';
           }
         }
