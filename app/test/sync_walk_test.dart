@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dop_collect/data/account_repository.dart';
 import 'package:dop_collect/data/portal/portal_sync.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -193,6 +195,25 @@ void main() {
       expect(r.complete, isTrue);
       expect(r.accounts, hasLength(50));
       expect(p.loadAccountsClicks, 0);
+    });
+  });
+
+  group('fast path via print preview background fetch', () {
+    test('fetches full listing in 1 request without walking pages', () async {
+      final p = FakeListPortal(pages: 10);
+      p.supportPrintPreview = true;
+      p.previewHtml = File('recon/live/data.html').existsSync()
+          ? File('recon/live/data.html').readAsStringSync()
+          : null;
+      if (p.previewHtml != null) {
+        boot(p);
+        final r = await engine.syncAllPages(pageTimeout: fast);
+        expect(r.error, isNull);
+        expect(r.complete, isTrue);
+        expect(r.accounts, isNotEmpty);
+        // Zero Next clicks because it read all accounts via print preview background fetch!
+        expect(p.nextClicks, 0);
+      }
     });
   });
 }

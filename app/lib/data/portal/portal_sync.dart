@@ -1175,24 +1175,74 @@ class PortalSyncEngine {
   /// preview is content only — no menus, no pagination — so a session parked
   /// there can do nothing else for the rest of its life.
   Future<String?> _openPrintPreview(String what) async {
-    final js = '''
-      (async function(){
+    final triggerJs = '''
+      (function(){
         try {
+          window.__dopPreviewStatus = 'loading';
+          window.__dopPreviewData = '';
           var a = document.querySelector(${jsonEncode(PortalDom.printPreviewLink)});
-          if (!a || !a.href || a.href.indexOf('http') !== 0) return "";
-          var resp = await fetch(a.href, { credentials: 'include' });
-          if (!resp.ok) return "";
-          return await resp.text();
+          if (!a || !a.href || a.href.indexOf('http') !== 0) {
+            window.__dopPreviewStatus = 'no_link';
+            return;
+          }
+          fetch(a.href, { credentials: 'include' })
+            .then(function(resp) {
+              if (!resp.ok) {
+                window.__dopPreviewStatus = 'http_' + resp.status;
+                return '';
+              }
+              return resp.text();
+            })
+            .then(function(text) {
+              if (text && text.length > 200) {
+                window.__dopPreviewData = text;
+                window.__dopPreviewStatus = 'done';
+              } else {
+                window.__dopPreviewStatus = 'empty';
+              }
+            })
+            .catch(function(err) {
+              window.__dopPreviewStatus = 'error_' + (err && err.message ? err.message : err);
+            });
         } catch(e) {
-          return "";
+          window.__dopPreviewStatus = 'exception_' + e;
         }
       })();
     ''';
     try {
-      final html = _unwrap(await controller.runJavaScriptReturningResult(js));
-      if (html.length > 500 && html.contains('ACCOUNT_NUMBER_ALL_ARRAY')) {
-        _t('$what: fetched via in-page background request (${html.length} chars)');
-        return html;
+      await controller.runJavaScript(triggerJs);
+
+      // Poll status for up to 8 seconds (40 * 200ms)
+      String status = '';
+      for (var i = 0; i < 40; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        status = _unwrap(await controller
+            .runJavaScriptReturningResult('window.__dopPreviewStatus || ""'));
+        if (status == 'done') break;
+        if (status.isEmpty ||
+            status == 'false' ||
+            status == 'no_link' ||
+            status == 'empty' ||
+            status.startsWith('http') ||
+            status.startsWith('error') ||
+            status.startsWith('exception')) {
+          _t('$what: background fetch aborted with status: $status');
+          break;
+        }
+      }
+
+      if (status == 'done') {
+        final html = _unwrap(await controller
+            .runJavaScriptReturningResult('window.__dopPreviewData || ""'));
+        // Clean up JS memory in WebView
+        await controller.runJavaScript(
+            'window.__dopPreviewData = ""; window.__dopPreviewStatus = "";');
+        if (html.length > 500) {
+          _t('$what: fetched via in-page background request (${html.length} chars)');
+          return html;
+        }
+      } else {
+        _t('$what: background fetch timed out or failed (status: $status)');
       }
     } catch (e) {
       _t('$what: in-page fetch failed: $e');

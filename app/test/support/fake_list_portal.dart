@@ -76,6 +76,10 @@ class FakeListPortal {
   /// print preview does. Clicking one does nothing.
   bool previewMarkup = false;
 
+  /// When true, simulates background fetch of print preview in one single request.
+  bool supportPrintPreview = false;
+  String? previewHtml;
+
   /// Called after a click that navigates, so the test can release the engine's
   /// page-load completer.
   void Function()? onNavigated;
@@ -248,6 +252,18 @@ class FakeListPortal {
         return jsonEncode('false');
       }
       return jsonEncode(currentChunk < totalChunks ? 'true' : 'false');
+    }
+    if (js.contains('__dopPreviewStatus')) {
+      if (supportPrintPreview) {
+        return jsonEncode('done');
+      }
+      return jsonEncode('no_link');
+    }
+    if (js.contains('__dopPreviewData')) {
+      if (supportPrintPreview && previewHtml != null) {
+        return jsonEncode(previewHtml);
+      }
+      return jsonEncode('');
     }
     return jsonEncode('false');
   }
