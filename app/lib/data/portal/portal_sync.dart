@@ -921,8 +921,11 @@ class PortalSyncEngine {
       // FAST PATH: the portal hands over the entire listing for this batch in one
       // document via the listing's "doc" icon. Forty-seven Next clicks become one
       // request — measured, the page walk was 36 s of a 60 s sync.
+      // Print preview only reflects the initial batch; further batches (>500)
+      // must be read directly from the live list.
       var chunkDoneViaFullListing = false;
-      final full = await _fetchFullListing(advertisedNow);
+      final full =
+          chunkIndex == 1 ? await _fetchFullListing(advertisedNow) : null;
       if (full != null) {
         final parsed = AgentListParser.parse(full);
         if (!parsed.isEmpty &&
@@ -957,23 +960,29 @@ class PortalSyncEngine {
                 complete: false);
           }
         }
-        if (!await _gotoPage(1, pageTimeout)) {
-          return SyncResult(_serialised(byAccount, complete: false),
-              reachedList: true,
-              rejected: rejected,
-              rejectedAccounts: rejectedAccounts,
-              maturedRows: maturedRows,
-              error: 'Could not get back to page 1 of chunk $chunkIndex. Close this and tap '
-                  'Sync again.',
-              complete: false);
+        var startPage = 1;
+        final cur = currentPage(currentHtml);
+        if (chunkIndex > 1 && cur > 1 && cur <= total) {
+          startPage = cur;
+        } else {
+          if (!await _gotoPage(1, pageTimeout)) {
+            return SyncResult(_serialised(byAccount, complete: false),
+                reachedList: true,
+                rejected: rejected,
+                rejectedAccounts: rejectedAccounts,
+                maturedRows: maturedRows,
+                error: 'Could not get back to page 1 of chunk $chunkIndex. Close this and tap '
+                    'Sync again.',
+                complete: false);
+          }
+          currentHtml = await currentPageHtml();
+          total = totalPages(currentHtml);
         }
-        currentHtml = await currentPageHtml();
-        total = totalPages(currentHtml);
         var walked = 0;
         var perPage = 10;
-        final chunkBaseOffset = byAccount.length;
+        final chunkBaseOffset = startPage > 1 ? 0 : byAccount.length;
 
-        for (var page = 1; page <= total; page++) {
+        for (var page = startPage; page <= total; page++) {
           var html = page == 1
               ? currentHtml
               : (_validatedHtml ?? await currentPageHtml());
@@ -1093,9 +1102,26 @@ class PortalSyncEngine {
         }
       }
 
-      final listHtml = await currentPageHtml();
-      final hasMore =
+      var listHtml = await currentPageHtml();
+      var hasMore =
           await _hasMoreAccountsInDom() || PortalDom.hasMoreAccounts(listHtml);
+      // If we read exactly 500 (or a multiple of 500) and haven't seen the
+      // "No more Accounts to be fetched" marker, check the last page of this batch
+      // where the "Click here to fetch more accounts" button is rendered.
+      if (!hasMore &&
+          byAccount.length % 500 == 0 &&
+          !listHtml.toLowerCase().contains(PortalDom.noMoreAccountsMarker)) {
+        final totalInBatch = totalPages(listHtml);
+        if (totalInBatch > 1) {
+          _t('Chunk $chunkIndex has 500 accounts: checking last page ($totalInBatch) for fetch-more button');
+          if (await _gotoPage(totalInBatch, pageTimeout)) {
+            listHtml = await currentPageHtml();
+            hasMore = await _hasMoreAccountsInDom() ||
+                PortalDom.hasMoreAccounts(listHtml);
+          }
+        }
+      }
+
       _t('Chunk $chunkIndex finished: ${byAccount.length} accounts total. hasMore: $hasMore');
       if (!hasMore) {
         break; // All accounts across all chunks have been fetched!
@@ -1149,52 +1175,52 @@ class PortalSyncEngine {
   /// preview is content only — no menus, no pagination — so a session parked
   /// there can do nothing else for the rest of its life.
   Future<String?> _openPrintPreview(String what) async {
-    final js = '(function(){var a=document.querySelector('
-        '${jsonEncode(PortalDom.printPreviewLink)});'
-        'return a && a.href ? a.href : "";})();';
-    final href = _unwrap(await controller.runJavaScriptReturningResult(js));
-    if (href.isEmpty || !href.startsWith('http')) {
-      _t('$what: no print-preview link on this page');
-      return null;
+    final js = '''
+      (async function(){
+        try {
+          var a = document.querySelector(${jsonEncode(PortalDom.printPreviewLink)});
+          if (!a || !a.href || a.href.indexOf('http') !== 0) return "";
+          var resp = await fetch(a.href, { credentials: 'include' });
+          if (!resp.ok) return "";
+          return await resp.text();
+        } catch(e) {
+          return "";
+        }
+      })();
+    ''';
+    try {
+      final html = _unwrap(await controller.runJavaScriptReturningResult(js));
+      if (html.length > 500 && html.contains('ACCOUNT_NUMBER_ALL_ARRAY')) {
+        _t('$what: fetched via in-page background request (${html.length} chars)');
+        return html;
+      }
+    } catch (e) {
+      _t('$what: in-page fetch failed: $e');
     }
-    final before = await _pageSignature();
-    await controller.runJavaScript('location.href=${jsonEncode(href)};');
-    if (!await _waitForPageChange(before, _clickPatience)) {
-      _t('$what: navigation did not arrive');
-      return null;
-    }
-    return currentPageHtml();
+    return null;
   }
 
   /// Step back off a print preview onto the page that opened it.
   Future<void> _leavePrintPreview() async {
-    final backFrom = await _pageSignature();
-    try {
-      await controller.runJavaScript('history.back();');
-      await _waitForPageChange(backFrom, const Duration(seconds: 20));
-    } catch (_) {/* the caller checks where we landed */}
+    final screen = PortalDom.classify(await currentPageHtml());
+    if (screen == PortalScreen.fullList) {
+      final backFrom = await _pageSignature();
+      try {
+        await controller.runJavaScript('history.back();');
+        await _waitForPageChange(backFrom, const Duration(seconds: 20));
+      } catch (_) {/* the caller checks where we landed */}
+    }
   }
 
   /// Read the whole book from the portal's own print-preview of the listing.
   ///
   /// The listing carries a "doc" icon whose href returns EVERY account in one
   /// document — same table, same per-field element ids, no pagination. That
-  /// replaces forty-seven Next clicks with a single request: measured, the page
-  /// walk was 36 s of a 60 s sync, and it is also forty-seven more posts than
-  /// the portal needs to see from us.
+  /// replaces forty-seven Next clicks with a single request.
   ///
-  /// Returns null when the shortcut is not available or does not add up, so the
-  /// caller falls back to the page walk. Two things must hold before the result
-  /// is trusted:
-  ///
-  ///  * the page must classify as [PortalScreen.fullList] — not a stale listing,
-  ///    not an error;
-  ///  * the row count must match what the listing page advertised. A truncated
-  ///    export is far worse than a slow sync, because a COMPLETE sync closes
-  ///    every account it did not see.
-  ///
-  /// Do not click the icon: its onclick opens a popup window the WebView will
-  /// not service. Navigate to its href.
+  /// Using in-page background fetch preserves the main WebView's paginated list
+  /// view so multi-chunk syncing (>500 accounts) and subsequent actions work
+  /// without session poisoning or browser Back 404s.
   Future<String?> _fetchFullListing(int expectRows) async {
     final html = await _openPrintPreview('full listing');
     if (html == null) return null;
@@ -1215,36 +1241,11 @@ class PortalSyncEngine {
     }
     _t('full listing: $rows rows in one request (${html.length} chars)');
 
-    // Go BACK to the paginated listing before handing the data over.
-    //
-    // The print-preview is content only: it carries no Accounts menu, no
-    // Dashboard link and no pagination (verified against the capture — zero
-    // hits for all three). Leaving the WebView parked there strands the
-    // session: `navigateToAccountList` has nothing to click, so Deep Sync and
-    // list preparation, which both start by getting to the listing, would fail
-    // for the rest of the session. The read is worthless if it costs the
-    // agent everything he does next.
-    await _leavePrintPreview();
-
-    // Then walk to the listing PROPERLY, even when back() appears to have
-    // landed on one.
-    //
-    // `history.back()` is a browser Back, and a browser Back is the documented
-    // way to poison a Finacle session: it restores a page whose transaction
-    // token has already been spent, and the next post against it earns the
-    // "close this window and try again in a new browser window" guard (see
-    // [_isBlockedPage]). The restored page classifies as a perfectly good
-    // listing, so the old check could not tell the difference — it only
-    // re-walked when back() had visibly failed. Everything the agent does after
-    // a sync goes through this page: opening one account's details, Deep Sync,
-    // ticking a list. Two clicks to mint a fresh token is nothing against
-    // losing all three for the rest of the session.
-    final landed = PortalDom.classify(await currentPageHtml());
-    _t('full listing: back() landed on ${landed.name}; re-walking for a '
-        'fresh transaction token');
-    await _walkToList(const Duration(seconds: 75));
-    _t('full listing: session left on '
-        '${(await currentScreen()).name}');
+    // If the main window navigated to the preview, return to the list; otherwise we never left.
+    if (PortalDom.classify(await currentPageHtml()) == PortalScreen.fullList) {
+      await _leavePrintPreview();
+      await _walkToList(const Duration(seconds: 75));
+    }
     return html;
   }
 
@@ -2732,6 +2733,12 @@ class PortalSyncEngine {
         var body = (document.body ? document.body.innerText || document.body.textContent || '' : '').toLowerCase();
         if (body.includes(${jsonEncode(PortalDom.noMoreAccountsMarker)})) return "false";
 
+        var rb = document.getElementById("ListTableWithCtrls.Rb1");
+        if (rb) {
+          var rbBtn = rb.querySelector('input:not([type="hidden"]), a, button');
+          if (rbBtn && !rbBtn.disabled) return "true";
+        }
+
         var selectors = [
           'input[name="Action.LOAD_ACCOUNTS"]',
           'input[name*="LOAD_ACCOUNTS" i]',
@@ -2741,8 +2748,6 @@ class PortalSyncEngine {
           'a[name*="LOAD_ACCOUNTS" i]',
           'a[id*="LOAD_ACCOUNTS" i]',
           'a[href*="LOAD_ACCOUNTS" i]',
-          '#ListTableWithCtrls\\\\.Rb1 a',
-          '#ListTableWithCtrls\\\\.Rb1 input:not([type="hidden"])',
           '.button_withoutmargin a',
           '.button_withoutmargin input:not([type="hidden"])'
         ];
@@ -2778,6 +2783,15 @@ class PortalSyncEngine {
     _pageLoad = Completer<void>();
     const js = '''
       (function(){
+        var rb = document.getElementById("ListTableWithCtrls.Rb1");
+        if (rb) {
+          var rbBtn = rb.querySelector('input:not([type="hidden"]), a, button');
+          if (rbBtn && !rbBtn.disabled) {
+            rbBtn.click();
+            return "true";
+          }
+        }
+
         var selectors = [
           'input[name="Action.LOAD_ACCOUNTS"]',
           'input[name*="LOAD_ACCOUNTS" i]',
@@ -2787,8 +2801,6 @@ class PortalSyncEngine {
           'a[name*="LOAD_ACCOUNTS" i]',
           'a[id*="LOAD_ACCOUNTS" i]',
           'a[href*="LOAD_ACCOUNTS" i]',
-          '#ListTableWithCtrls\\\\.Rb1 a',
-          '#ListTableWithCtrls\\\\.Rb1 input:not([type="hidden"])',
           '.button_withoutmargin a',
           '.button_withoutmargin input:not([type="hidden"])'
         ];
