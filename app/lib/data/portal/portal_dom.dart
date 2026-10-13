@@ -180,6 +180,35 @@ class PortalDom {
   static const printPreviewLink =
       '#HREF_printPreview, a[name="HREFprintPreview"]';
 
+  /// Control to fetch the next batch of 500 accounts when the agent has > 500.
+  ///
+  /// Finacle caps each query at 500 records (50 pages of 10). If an agent has
+  /// more accounts, the portal renders "Click here to fetch more accounts" or
+  /// an action named `Action.LOAD_ACCOUNTS` in `#ListTableWithCtrls.Rb1`.
+  static const fetchMoreAccountsSelector =
+      r'input[name="Action.LOAD_ACCOUNTS"], input[name*="LOAD_ACCOUNTS" i], '
+      r'input[value*="fetch more" i], input[value*="load more" i], input[value*="more accounts" i], '
+      r'a[name*="LOAD_ACCOUNTS" i], a[id*="LOAD_ACCOUNTS" i], a[href*="LOAD_ACCOUNTS" i], '
+      r'#ListTableWithCtrls\.Rb1 a, #ListTableWithCtrls\.Rb1 input, '
+      r'.button_withoutmargin a, .button_withoutmargin input';
+
+  /// Text rendered in `#ListTableWithCtrls.Rb1` once all accounts across all
+  /// batches have been fetched ("No more Accounts to be fetched").
+  static const noMoreAccountsMarker = 'no more accounts to be fetched';
+
+  /// Whether the page HTML indicates there are more accounts to be fetched.
+  static bool hasMoreAccounts(String html) {
+    final lower = html.toLowerCase();
+    if (lower.contains(noMoreAccountsMarker)) return false;
+    final stripped = html.replaceAll(
+        RegExp(r'''name=["']FG_BUTTONS__["'][^>]*''', caseSensitive: false),
+        '');
+    return RegExp(
+      r'(?:Action\.LOAD_ACCOUNTS|fetch\s+more|load\s+more|click\s+here\s+to\s+fetch\s+more|more\s+accounts\s+to\s+be\s+fetched)',
+      caseSensitive: false,
+    ).hasMatch(stripped);
+  }
+
   /// The agent's TRUE id, as the portal itself states it, on every
   /// authenticated page:
   ///

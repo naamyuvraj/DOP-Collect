@@ -146,4 +146,53 @@ void main() {
       expect(await repo.count(), 112);
     });
   });
+
+  group('multi-chunk account books (>500 accounts)', () {
+    test('a book spanning 2 chunks fetches all accounts across both batches',
+        () async {
+      // 2 chunks: chunk 1 has 5 pages (50 accounts), chunk 2 has 5 pages (50 accounts)
+      final p = FakeListPortal(pages: 5, totalChunks: 2);
+      boot(p);
+
+      final r = await engine.syncAllPages(pageTimeout: fast);
+
+      expect(r.error, isNull);
+      expect(r.complete, isTrue);
+      // All 100 accounts from both chunks were fetched:
+      expect(r.accounts, hasLength(100));
+      expect(p.loadAccountsClicks, 1);
+      // Unique and sequential serials across both chunks:
+      expect(r.accounts.first.serial, 1);
+      expect(r.accounts.last.serial, 100);
+      final serials = r.accounts.map((a) => a.serial).toSet();
+      expect(serials, hasLength(100));
+    });
+
+    test('a book spanning 3 chunks fetches all accounts across all 3 batches',
+        () async {
+      final p = FakeListPortal(pages: 3, totalChunks: 3);
+      boot(p);
+
+      final r = await engine.syncAllPages(pageTimeout: fast);
+
+      expect(r.error, isNull);
+      expect(r.complete, isTrue);
+      expect(r.accounts, hasLength(90));
+      expect(p.loadAccountsClicks, 2);
+      expect(r.accounts.first.serial, 1);
+      expect(r.accounts.last.serial, 90);
+    });
+
+    test('a single-chunk book does not click load more accounts', () async {
+      final p = FakeListPortal(pages: 5, totalChunks: 1);
+      boot(p);
+
+      final r = await engine.syncAllPages(pageTimeout: fast);
+
+      expect(r.error, isNull);
+      expect(r.complete, isTrue);
+      expect(r.accounts, hasLength(50));
+      expect(p.loadAccountsClicks, 0);
+    });
+  });
 }

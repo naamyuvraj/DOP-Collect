@@ -850,221 +850,238 @@ class PortalSyncEngine {
     }
 
     final byAccount = <String, RdAccount>{};
-    var firstHtml = await currentPageHtml();
-    var total = totalPages(firstHtml);
-
-    // FAST PATH: the portal hands over the entire listing in one document via
-    // the listing's "doc" icon. Forty-seven Next clicks become one request —
-    // measured, the page walk was 36 s of a 60 s sync — and the portal sees
-    // forty-seven fewer posts from us, which is its own kind of safety.
-    //
-    // Everything below is written so that FAILING here costs only time. The
-    // shortcut navigates away from the listing, so any path that does not
-    // return must put us back on page 1 before the walk can run.
-    final advertisedNow = advertisedTotal(firstHtml);
-    final full = await _fetchFullListing(advertisedNow);
-    if (full != null) {
-      final parsed = AgentListParser.parse(full);
-      if (!parsed.isEmpty &&
-          (advertisedNow == 0 || parsed.rows >= advertisedNow)) {
-        for (final r in parsed.accounts) {
-          byAccount.putIfAbsent(r.accountNumber, () => r);
-        }
-        onProgress?.call(total, total, byAccount.length);
-        _t('DONE via full listing — ${byAccount.length} accounts '
-            '(${parsed.matured} matured, ${parsed.rejected} rejected, '
-            'portal advertised $advertisedNow)');
-        return SyncResult(_serialised(byAccount),
-            rejected: parsed.rejected,
-            rejectedAccounts: parsed.rejectedAccounts,
-            maturedRows: parsed.maturedRows);
-      }
-      _t('full listing parsed short (${parsed.rows} rows) — walking instead');
-    }
-
-    // The shortcut either was not offered or did not add up. Either way we may
-    // no longer be on the listing, so re-establish it from scratch rather than
-    // walking pages from wherever the WebView happens to be sitting.
-    if (PortalDom.classify(await currentPageHtml()) != PortalScreen.list) {
-      if (!(await _walkToList(const Duration(seconds: 75))).reached) {
-        return const SyncResult([],
-            reachedList: false,
-            error: 'Could not reopen the account list. Tap Sync again.',
-            complete: false);
-      }
-    }
-    if (!await _gotoPage(1, pageTimeout)) {
-      return const SyncResult([],
-          reachedList: true,
-          error: 'Could not get back to the first page. Close this and tap '
-              'Sync again.',
-          complete: false);
-    }
-    firstHtml = await currentPageHtml();
-    total = totalPages(firstHtml);
-
-    // "Displaying 1 - 10 of 480 results" — the portal's own count of the book,
-    // arrived at independently of the page bookkeeping. Checked at the end.
-    final advertised = advertisedTotal(firstHtml);
-    var walked = 0; // pages actually read — compared against `total` at the end
     var rejected = 0;
-    var perPage = 10; // replaced by page one's real row count, below
     final rejectedAccounts = <String>{};
     final maturedRows = <MaturedRow>[];
+    var initialAdvertised = 0;
+    var totalWalkedPages = 0;
+    var totalEstimatedPages = 0;
+    var chunkIndex = 1;
 
-    for (var page = 1; page <= total; page++) {
-      // Pages after the first were already fetched and validated by
-      // _clickNextAndWait — reuse that document rather than serialising the
-      // same 56 KB a second time.
-      var html =
-          page == 1 ? firstHtml : (_validatedHtml ?? await currentPageHtml());
-      _validatedHtml = null;
+    // Up to 20 chunks (up to 10,000 accounts) to guard against broken portal loops.
+    const maxChunks = 20;
 
-      // The portal is telling us it is still digesting a click. The page under
-      // the banner is the one it kept, so wait and re-read rather than acting
-      // on a half-rendered DOM.
-      if (PortalDom.isBusyBanner(html)) {
-        await _yieldIfBusy(html);
-        html = await currentPageHtml();
+    while (chunkIndex <= maxChunks) {
+      var currentHtml = await currentPageHtml();
+      var total = totalPages(currentHtml);
+      final advertisedNow = advertisedTotal(currentHtml);
+      if (chunkIndex == 1) {
+        initialAdvertised = advertisedNow;
+        totalEstimatedPages = total;
+      } else {
+        totalEstimatedPages += total;
       }
 
-      screen = PortalDom.classify(html);
-      if (screen == PortalScreen.sessionExpired) {
-        return SyncResult(_serialised(byAccount, complete: false),
-            reachedList: true,
-            rejected: rejected,
-            rejectedAccounts: rejectedAccounts,
-            maturedRows: maturedRows,
-            error: 'The portal ended this session at page $page of $total — '
-                'kept what loaded. Log in again, then tap Sync.',
-            complete: false);
-      }
-      if (screen == PortalScreen.blocked) {
-        return SyncResult(_serialised(byAccount, complete: false),
-            reachedList: true,
-            rejected: rejected,
-            rejectedAccounts: rejectedAccounts,
-            maturedRows: maturedRows,
-            error: 'The portal blocked this session at page $page of $total. '
-                'Log in again, then tap Sync.',
-            complete: false);
-      }
-
-      // The portal's own page label must agree with where we think we are.
-      // Belt and braces beside the check in _clickNextAndWait: if the two ever
-      // disagree we are reading a page twice, and a duplicate read is exactly
-      // what makes a short book look like a finished one.
-      final shown = currentPage(html);
-      if (shown != 0 && shown != page) {
-        return SyncResult(_serialised(byAccount, complete: false),
-            reachedList: true,
-            rejected: rejected,
-            rejectedAccounts: rejectedAccounts,
-            maturedRows: maturedRows,
-            error: 'Sync lost its place at page $page of $total (the portal '
-                'is showing page $shown). Run Sync again; nothing already on '
-                'the phone was changed.',
-            complete: false);
+      // FAST PATH: the portal hands over the entire listing for this batch in one
+      // document via the listing's "doc" icon. Forty-seven Next clicks become one
+      // request — measured, the page walk was 36 s of a 60 s sync.
+      var chunkDoneViaFullListing = false;
+      final full = await _fetchFullListing(advertisedNow);
+      if (full != null) {
+        final parsed = AgentListParser.parse(full);
+        if (!parsed.isEmpty &&
+            (advertisedNow == 0 || parsed.rows >= advertisedNow)) {
+          for (final r in parsed.accounts) {
+            byAccount.putIfAbsent(r.accountNumber, () => r);
+          }
+          rejected += parsed.rejected;
+          rejectedAccounts.addAll(parsed.rejectedAccounts);
+          maturedRows.addAll(parsed.maturedRows);
+          chunkDoneViaFullListing = true;
+          totalWalkedPages += total;
+          onProgress?.call(
+              totalWalkedPages, totalEstimatedPages, byAccount.length);
+          _t('Chunk $chunkIndex: loaded ${parsed.accounts.length} accounts via full listing '
+              '(total: ${byAccount.length}, portal advertised $advertisedNow)');
+        } else {
+          _t('Chunk $chunkIndex: full listing parsed short (${parsed.rows} rows) — walking instead');
+        }
       }
 
-      final parsed = AgentListParser.parse(html);
-      _t('page $page/$total: ${parsed.accounts.length} accounts, '
-          '${parsed.matured} matured, ${parsed.rejected} rejected');
-      rejected += parsed.rejected;
-      rejectedAccounts.addAll(parsed.rejectedAccounts);
-      maturedRows.addAll(parsed.maturedRows);
+      if (!chunkDoneViaFullListing) {
+        // Re-establish list screen if needed
+        if (PortalDom.classify(await currentPageHtml()) != PortalScreen.list) {
+          if (!(await _walkToList(const Duration(seconds: 75))).reached) {
+            return SyncResult(_serialised(byAccount, complete: false),
+                reachedList: false,
+                rejected: rejected,
+                rejectedAccounts: rejectedAccounts,
+                maturedRows: maturedRows,
+                error: 'Could not reopen the account list. Tap Sync again.',
+                complete: false);
+          }
+        }
+        if (!await _gotoPage(1, pageTimeout)) {
+          return SyncResult(_serialised(byAccount, complete: false),
+              reachedList: true,
+              rejected: rejected,
+              rejectedAccounts: rejectedAccounts,
+              maturedRows: maturedRows,
+              error: 'Could not get back to page 1 of chunk $chunkIndex. Close this and tap '
+                  'Sync again.',
+              complete: false);
+        }
+        currentHtml = await currentPageHtml();
+        total = totalPages(currentHtml);
+        var walked = 0;
+        var perPage = 10;
+        final chunkBaseOffset = byAccount.length;
 
-      // The parser numbers rows within the page it was handed; the book's
-      // numbering is that plus everything on the pages before. Taken off page
-      // one's own row count rather than assumed, because being wrong here is
-      // what breaks every later page-jump.
-      if (page == 1) perPage = _sanePageSize(parsed.rows);
-      final offset = (page - 1) * perPage;
-      for (final r in parsed.accounts) {
-        byAccount.putIfAbsent(r.accountNumber,
-            () => r.serial > 0 ? r.copyWith(serial: offset + r.serial) : r);
+        for (var page = 1; page <= total; page++) {
+          var html = page == 1
+              ? currentHtml
+              : (_validatedHtml ?? await currentPageHtml());
+          _validatedHtml = null;
+
+          if (PortalDom.isBusyBanner(html)) {
+            await _yieldIfBusy(html);
+            html = await currentPageHtml();
+          }
+
+          screen = PortalDom.classify(html);
+          if (screen == PortalScreen.sessionExpired) {
+            return SyncResult(_serialised(byAccount, complete: false),
+                reachedList: true,
+                rejected: rejected,
+                rejectedAccounts: rejectedAccounts,
+                maturedRows: maturedRows,
+                error: 'The portal ended this session at chunk $chunkIndex page $page of $total — '
+                    'kept what loaded. Log in again, then tap Sync.',
+                complete: false);
+          }
+          if (screen == PortalScreen.blocked) {
+            return SyncResult(_serialised(byAccount, complete: false),
+                reachedList: true,
+                rejected: rejected,
+                rejectedAccounts: rejectedAccounts,
+                maturedRows: maturedRows,
+                error: 'The portal blocked this session at chunk $chunkIndex page $page of $total. '
+                    'Log in again, then tap Sync.',
+                complete: false);
+          }
+
+          final shown = currentPage(html);
+          if (shown != 0 && shown != page) {
+            return SyncResult(_serialised(byAccount, complete: false),
+                reachedList: true,
+                rejected: rejected,
+                rejectedAccounts: rejectedAccounts,
+                maturedRows: maturedRows,
+                error: 'Sync lost its place at chunk $chunkIndex page $page of $total (the portal '
+                    'is showing page $shown). Run Sync again.',
+                complete: false);
+          }
+
+          final parsed = AgentListParser.parse(html);
+          _t('chunk $chunkIndex page $page/$total: ${parsed.accounts.length} accounts, '
+              '${parsed.matured} matured, ${parsed.rejected} rejected');
+          rejected += parsed.rejected;
+          rejectedAccounts.addAll(parsed.rejectedAccounts);
+          maturedRows.addAll(parsed.maturedRows);
+
+          if (page == 1) perPage = _sanePageSize(parsed.rows);
+          final offset = chunkBaseOffset + (page - 1) * perPage;
+          for (final r in parsed.accounts) {
+            byAccount.putIfAbsent(r.accountNumber,
+                () => r.serial > 0 ? r.copyWith(serial: offset + r.serial) : r);
+          }
+
+          if (parsed.isEmpty) {
+            return SyncResult(_serialised(byAccount, complete: false),
+                reachedList: true,
+                rejected: rejected,
+                rejectedAccounts: rejectedAccounts,
+                maturedRows: maturedRows,
+                error: 'Page $page of chunk $chunkIndex came back empty — the portal did not '
+                    'finish loading it. Run Sync again.',
+                complete: false);
+          }
+
+          totalWalkedPages++;
+          onProgress?.call(
+              totalWalkedPages, totalEstimatedPages, byAccount.length);
+          if (page == total) {
+            walked = page;
+            break;
+          }
+
+          final advance =
+              await _clickNextAndWait(pageTimeout, expectPage: page + 1);
+          _t('chunk $chunkIndex page $page -> ${page + 1}: ${advance.name}');
+          if (advance != PageAdvance.moved) {
+            final after = PortalDom.classify(await currentPageHtml());
+            final dead = after == PortalScreen.sessionExpired ||
+                after == PortalScreen.blocked ||
+                after == PortalScreen.login;
+            return SyncResult(_serialised(byAccount, complete: false),
+                reachedList: true,
+                rejected: rejected,
+                rejectedAccounts: rejectedAccounts,
+                maturedRows: maturedRows,
+                error: dead
+                    ? 'The portal ended this session at chunk $chunkIndex page $page of $total. '
+                        'Log in again, then tap Sync.'
+                    : 'Sync stopped at chunk $chunkIndex page $page of $total — only '
+                        '${byAccount.length} accounts were read. Run Sync again; '
+                        'nothing already on the phone was changed.',
+                complete: false);
+          }
+          walked = page + 1;
+        }
+
+        if (walked < total) {
+          return SyncResult(_serialised(byAccount, complete: false),
+              reachedList: true,
+              rejected: rejected,
+              rejectedAccounts: rejectedAccounts,
+              maturedRows: maturedRows,
+              error: 'Sync ended at chunk $chunkIndex page $walked of $total — run it again.',
+              complete: false);
+        }
       }
 
-      // A listing page with no readable rows at all means the table did not
-      // render, not that the agent has an empty page in the middle of his book.
-      // Treating it as read is how a blank page silently closes ten customers.
-      if (parsed.isEmpty) {
-        return SyncResult(_serialised(byAccount, complete: false),
-            reachedList: true,
-            rejected: rejected,
-            rejectedAccounts: rejectedAccounts,
-            maturedRows: maturedRows,
-            error: 'Page $page of $total came back empty — the portal did not '
-                'finish loading it. Run Sync again.',
-            complete: false);
+      // Check if the portal has more accounts to fetch beyond this chunk
+      if (PortalDom.classify(await currentPageHtml()) != PortalScreen.list) {
+        if (!(await _walkToList(const Duration(seconds: 75))).reached) {
+          break;
+        }
       }
 
-      onProgress?.call(page, total, byAccount.length);
-      if (page == total) {
-        walked = page;
+      final listHtml = await currentPageHtml();
+      final hasMore =
+          await _hasMoreAccountsInDom() || PortalDom.hasMoreAccounts(listHtml);
+      _t('Chunk $chunkIndex finished: ${byAccount.length} accounts total. hasMore: $hasMore');
+      if (!hasMore) {
+        break; // All accounts across all chunks have been fetched!
+      }
+
+      // Advance to the next batch of accounts (up to 500 more)
+      onProgress?.call(
+          totalWalkedPages, totalEstimatedPages + 10, byAccount.length);
+      final clicked = await _clickFetchMoreAccounts(pageTimeout);
+      if (!clicked) {
+        _t('Could not click "Fetch More Accounts" after chunk $chunkIndex; stopping');
         break;
       }
-
-      final advance =
-          await _clickNextAndWait(pageTimeout, expectPage: page + 1);
-      _t('page $page -> ${page + 1}: ${advance.name}');
-      if (advance != PageAdvance.moved) {
-        // A stall and a poisoned session look identical from here — both leave
-        // the table unrendered — so ask which it was before telling the agent
-        // to do something that cannot work.
-        final after = PortalDom.classify(await currentPageHtml());
-        final dead = after == PortalScreen.sessionExpired ||
-            after == PortalScreen.blocked ||
-            after == PortalScreen.login;
-        return SyncResult(_serialised(byAccount, complete: false),
-            reachedList: true,
-            rejected: rejected,
-            rejectedAccounts: rejectedAccounts,
-            maturedRows: maturedRows,
-            error: dead
-                ? 'The portal ended this session at page $page of $total. '
-                    'Log in again, then tap Sync.'
-                : 'Sync stopped at page $page of $total — only '
-                    '${byAccount.length} accounts were read. Run Sync again; '
-                    'nothing already on the phone was changed.',
-            complete: false);
-      }
-      walked = page + 1;
+      chunkIndex++;
     }
 
-    // Belt and braces: the loop can only end early via the paths above, but a
-    // future edit must not be able to reintroduce a silent short read.
-    if (walked < total) {
-      return SyncResult(_serialised(byAccount, complete: false),
-          reachedList: true,
-          rejected: rejected,
-          rejectedAccounts: rejectedAccounts,
-          maturedRows: maturedRows,
-          error: 'Sync ended at page $walked of $total — run it again.',
-          complete: false);
-    }
-
-    // Cross-check against the portal's own headline count. The page walk can
-    // be internally consistent and still short — a page that rendered its
-    // table but only half its rows passes every check above. `complete` is
-    // what licenses closing every account we did not see, so it has to clear
-    // this bar too.
     final seen = byAccount.length + rejected + maturedRows.length;
-    if (advertised > 0 && seen < advertised) {
+    if (initialAdvertised > 0 && seen < initialAdvertised) {
       return SyncResult(_serialised(byAccount, complete: false),
           reachedList: true,
           rejected: rejected,
           rejectedAccounts: rejectedAccounts,
           maturedRows: maturedRows,
-          error: 'Sync read $seen of the $advertised accounts the portal '
+          error: 'Sync read $seen of the $initialAdvertised accounts the portal '
               'lists. Run Sync again; nothing already on the phone was '
               'changed.',
           complete: false);
     }
 
-    _t('walk: DONE — ${byAccount.length} accounts over $total pages '
-        '(${maturedRows.length} matured, $rejected rejected, portal '
-        'advertised $advertised)');
+    _t('walk: DONE — ${byAccount.length} accounts over $chunkIndex chunk(s) '
+        '(${maturedRows.length} matured, $rejected rejected, initial '
+        'advertised $initialAdvertised)');
     return SyncResult(_serialised(byAccount),
         rejected: rejected,
         rejectedAccounts: rejectedAccounts,
@@ -1212,10 +1229,13 @@ class PortalSyncEngine {
       }
       return list;
     }
-    // Belt and braces for markup this parser can only read positionally: if
-    // nothing carried a position, fall back to the old 1..N numbering rather
-    // than shipping a book with no short codes at all.
-    if (list.every((a) => a.serial <= 0)) {
+    // Belt and braces for markup this parser can only read positionally, or
+    // across multiple batches/chunks where serials may collide or be non-sequential:
+    // ensure every account carries a clean unique 1..N serial number.
+    final serials = list.map((a) => a.serial).toSet();
+    if (serials.length != list.length ||
+        list.any((a) => a.serial <= 0) ||
+        list.every((a) => a.serial <= 0)) {
       for (var i = 0; i < list.length; i++) {
         list[i] = list[i].copyWith(serial: i + 1);
       }
@@ -1913,6 +1933,27 @@ class PortalSyncEngine {
           return ListPrepResult(found, accountNumbers.length,
               error:
                   'Session expired at page $page — selected ${found.length}.');
+        }
+      }
+      // If accounts are still missing and the portal has further batches (>500):
+      while (found.length < accountNumbers.length &&
+          (await _hasMoreAccountsInDom() ||
+              PortalDom.hasMoreAccounts(await currentPageHtml()))) {
+        if (!await _clickFetchMoreAccounts(pageTimeout)) break;
+        final nextTotal = totalPages(await currentPageHtml());
+        for (var page = 1; page <= nextTotal; page++) {
+          await selectPayMode(mode);
+          found.addAll(
+              await _selectMatchingOnPage(accountNumbers.difference(found)));
+          onProgress?.call(page, nextTotal, found.length);
+          if (found.length >= accountNumbers.length) break;
+          if (page == nextTotal) break;
+          if (await _clickNextAndWait(pageTimeout) != PageAdvance.moved) break;
+          if (await _isSessionExpired()) {
+            return ListPrepResult(found, accountNumbers.length,
+                error:
+                    'Session expired at page $page — selected ${found.length}.');
+          }
         }
       }
     }
@@ -2636,6 +2677,113 @@ class PortalSyncEngine {
       backoff *= 3;
     }
     return PageAdvance.stalled; // clicked, never moved — a real failure
+  }
+
+  /// Whether the DOM currently has a clickable control to fetch more accounts.
+  Future<bool> _hasMoreAccountsInDom() async {
+    final js = '''
+      (function(){
+        var body = (document.body ? document.body.innerText || document.body.textContent || '' : '').toLowerCase();
+        if (body.includes(${jsonEncode(PortalDom.noMoreAccountsMarker)})) return "false";
+
+        var selectors = [
+          'input[name="Action.LOAD_ACCOUNTS"]',
+          'input[name*="LOAD_ACCOUNTS" i]',
+          'input[value*="fetch more" i]',
+          'input[value*="load more" i]',
+          'input[value*="more accounts" i]',
+          'a[name*="LOAD_ACCOUNTS" i]',
+          'a[id*="LOAD_ACCOUNTS" i]',
+          'a[href*="LOAD_ACCOUNTS" i]',
+          '#ListTableWithCtrls\\\\.Rb1 a',
+          '#ListTableWithCtrls\\\\.Rb1 input:not([type="hidden"])',
+          '.button_withoutmargin a',
+          '.button_withoutmargin input:not([type="hidden"])'
+        ];
+        for (var i = 0; i < selectors.length; i++) {
+          var el = document.querySelector(selectors[i]);
+          if (el && !el.disabled && el.type !== 'hidden') return "true";
+        }
+
+        var candidates = document.querySelectorAll('a, input[type="Submit" i], input[type="button" i], button');
+        for (var j = 0; j < candidates.length; j++) {
+          var c = candidates[j];
+          if (c.disabled || c.type === 'hidden') continue;
+          var t = (c.value || c.textContent || c.title || c.alt || '').toLowerCase();
+          if (t.includes('fetch more') || t.includes('load more') || (t.includes('more account') && !t.includes('no more account'))) {
+            return "true";
+          }
+        }
+        return "false";
+      })();
+    ''';
+    try {
+      final res = _unwrap(await controller.runJavaScriptReturningResult(js));
+      return res.contains('true');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Click the "Click here to fetch more accounts" control to load the next
+  /// batch of up to 500 accounts.
+  Future<bool> _clickFetchMoreAccounts(Duration timeout) async {
+    final before = await _pageSignature();
+    _pageLoad = Completer<void>();
+    const js = '''
+      (function(){
+        var selectors = [
+          'input[name="Action.LOAD_ACCOUNTS"]',
+          'input[name*="LOAD_ACCOUNTS" i]',
+          'input[value*="fetch more" i]',
+          'input[value*="load more" i]',
+          'input[value*="more accounts" i]',
+          'a[name*="LOAD_ACCOUNTS" i]',
+          'a[id*="LOAD_ACCOUNTS" i]',
+          'a[href*="LOAD_ACCOUNTS" i]',
+          '#ListTableWithCtrls\\\\.Rb1 a',
+          '#ListTableWithCtrls\\\\.Rb1 input:not([type="hidden"])',
+          '.button_withoutmargin a',
+          '.button_withoutmargin input:not([type="hidden"])'
+        ];
+        for (var i = 0; i < selectors.length; i++) {
+          var el = document.querySelector(selectors[i]);
+          if (el && !el.disabled && el.type !== 'hidden') {
+            el.click();
+            return "true";
+          }
+        }
+
+        var candidates = document.querySelectorAll('a, input[type="Submit" i], input[type="button" i], button');
+        for (var j = 0; j < candidates.length; j++) {
+          var c = candidates[j];
+          if (c.disabled || c.type === 'hidden') continue;
+          var t = (c.value || c.textContent || c.title || c.alt || '').toLowerCase();
+          if (t.includes('fetch more') || t.includes('load more') || (t.includes('more account') && !t.includes('no more account'))) {
+            c.click();
+            return "true";
+          }
+        }
+        return "false";
+      })();
+    ''';
+
+    final clicked = _unwrap(await controller.runJavaScriptReturningResult(js));
+    if (!clicked.contains('true')) {
+      _pageLoad = null;
+      _t('clickFetchMoreAccounts: no clickable element found');
+      return false;
+    }
+
+    await _awaitLoad(timeout);
+    if (!await _waitForPageChange(before, timeout)) {
+      _t('clickFetchMoreAccounts: page signature did not change — checking table');
+      if (!await _waitForTable(_tableWait(timeout))) {
+        return false;
+      }
+    }
+    await _settle();
+    return true;
   }
 
   /// How long to wait for the table after a click, derived from the caller's

@@ -13,13 +13,16 @@ import 'package:webview_flutter_platform_interface/webview_flutter_platform_inte
 /// swallowing a click while leaving the current page rendered, which is the
 /// failure the walk has to be able to tell apart from a successful move.
 class FakeListPortal {
-  FakeListPortal({required this.pages, this.perPage = 10});
+  FakeListPortal({required this.pages, this.perPage = 10, this.totalChunks = 1});
 
-  /// How many pages the listing advertises in "Page X of N".
+  /// How many pages the listing advertises in "Page X of N" per chunk.
   final int pages;
   final int perPage;
+  final int totalChunks;
 
   int current = 1;
+  int currentChunk = 1;
+  int loadAccountsClicks = 0;
 
   /// Pages on which a Next click reports success but does NOT navigate.
   final Set<int> dropNextOnPage = <int>{};
@@ -79,11 +82,14 @@ class FakeListPortal {
 
   /// The account numbers this portal renders on [page], in row order —
   /// including the matured rows, which are rows on the portal like any other.
-  List<String> accountsOn(int page) => [
-        for (var i = 0; i < perPage; i++)
-          renumber[page]?[i] ??
-              '02000${((page - 1) * perPage + i).toString().padLeft(7, '0')}',
-      ];
+  List<String> accountsOn(int page) {
+    final chunkOffset = (currentChunk - 1) * pages * perPage;
+    return [
+      for (var i = 0; i < perPage; i++)
+        renumber[page]?[i] ??
+            '02000${(chunkOffset + (page - 1) * perPage + i).toString().padLeft(7, '0')}',
+    ];
+  }
 
   /// One account's "ViewRDAccountDetails" page, label-driven like the real one.
   String get _detailHtml {
@@ -128,6 +134,14 @@ class FakeListPortal {
             '<td>NAME $n</td><td>1,000.00 Cr.</td><td>12</td><td>$due</td></tr>');
       }
     }
+    final moreControl = (currentChunk < totalChunks)
+        ? '<div id="ListTableWithCtrls.Rb1" class="button_withoutmargin">'
+            '<input type="Submit" name="Action.LOAD_ACCOUNTS" value="Click here to fetch more accounts">'
+            '</div>'
+        : '<div id="ListTableWithCtrls.Rb1" class="button_withoutmargin">'
+            '<span class="boldcontent" id="Caption12528227">No more Accounts to be fetched</span>'
+            '</div>';
+
     return '<html><body><table>'
         '<tr><th>Select</th><th>Account No</th><th>Account Name</th>'
         '<th>Denomination</th><th>Month Paid Upto</th>'
@@ -136,6 +150,7 @@ class FakeListPortal {
         '<input type="submit" name="GOTO_PAGE" value="Go">'
         '<input type="submit" name="GOTO_NEXT" value="Next">'
         '<span>Page $current of $pages</span>'
+        '$moreControl'
         '</body></html>';
   }
 
@@ -218,6 +233,21 @@ class FakeListPortal {
       jumps.add(current);
       onNavigated?.call();
       return jsonEncode('true');
+    }
+    if (js.contains('LOAD_ACCOUNTS') ||
+        js.contains('fetch more') ||
+        js.contains('load more')) {
+      if (js.contains('.click()')) {
+        loadAccountsClicks++;
+        if (currentChunk < totalChunks) {
+          currentChunk++;
+          current = 1;
+          onNavigated?.call();
+          return jsonEncode('true');
+        }
+        return jsonEncode('false');
+      }
+      return jsonEncode(currentChunk < totalChunks ? 'true' : 'false');
     }
     return jsonEncode('false');
   }
