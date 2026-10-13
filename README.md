@@ -23,13 +23,12 @@ on-device.
 ## Repository layout
 
 ```
-app/            Flutter — the agent app. One codebase, two targets:
-                the Android handset and the desktop web build (app/web/).
+app/            Flutter — the agent Android handset app (offline-first SQLite).
+customer-app/   Next.js 14 desktop web app — agent desktop workspace mapped to Supabase. Port 3838.
 admin/          Next.js admin dashboard (analytics, users, releases). Port 3939.
 backend/
   supabase/     Edge functions — the bridge between app, admin and Postgres.
   schema/       SQL schema and migrations, applied by hand.
-customer-app/   Placeholder. The customer-facing app, not started.
 docs/
   ops/          Runbook and scaling notes — how to ship and operate.
   audits/       Security, payments, sync and UX audits.

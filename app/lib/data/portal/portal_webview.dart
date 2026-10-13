@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+
+import '../../services/analytics.dart';
 
 /// How the portal WebViews are configured — one place, because getting it
 /// wrong is invisible in code review and obvious on a handset.
@@ -40,6 +45,55 @@ class PortalWebView {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
 
+  /// Build a [WebViewWidget] with Android Hybrid Composition enabled.
+  ///
+  /// On Android, Texture Layer composition with hardware acceleration can render
+  /// a solid black screen on certain GPU drivers (Mali, Adreno). Using Hybrid
+  /// Composition (`displayWithHybridComposition: true`) forces the Android
+  /// WebView to paint directly to native view surface and solves the black screen.
+  /// Intercept and handle SSL certificate errors on Android.
+  ///
+  /// The India Post Finacle portal (dopagent.indiapost.gov.in) uses SSL certificates
+  /// issued by eMudhra (CCA India) where intermediate certificates are not bundled
+  /// by the server. Android WebView's default behavior is to silently cancel the
+  /// connection (`handler.cancel()`), rendering a completely blank screen with no
+  /// content or error.
+  ///
+  /// This handler intercepts the SSL error: if the domain is indiapost.gov.in,
+  /// it calls `proceed()` so the page loads normally, and logs the telemetry
+  /// to Supabase (`portal_ssl_error`).
+  static void attachSslHandler(NavigationDelegate delegate, String screenName) {
+    final platform = delegate.platform;
+    if (platform is AndroidNavigationDelegate) {
+      platform.setOnSSlAuthError((error) async {
+        final url = error is AndroidSslAuthError ? error.url : '';
+        unawaited(Analytics.error(
+          'portal_ssl_error',
+          'SSL error on $url: ${error.description}',
+          detail: 'description: ${error.description}',
+          screen: screenName,
+        ));
+        if (url.isEmpty || url.contains('indiapost.gov.in')) {
+          await error.proceed();
+        } else {
+          await error.cancel();
+        }
+      });
+    }
+  }
+
+  static Widget buildWidget(WebViewController controller) {
+    if (controller.platform is AndroidWebViewController) {
+      return WebViewWidget.fromPlatformCreationParams(
+        params: AndroidWebViewWidgetCreationParams(
+          controller: controller.platform,
+          displayWithHybridComposition: true,
+        ),
+      );
+    }
+    return WebViewWidget(controller: controller);
+  }
+
   /// Lay pages out at desktop width and zoom out to fit — the "mini desktop
   /// view".
   ///
@@ -48,6 +102,7 @@ class PortalWebView {
   /// does not silently become an Android-only behaviour if the app is ever
   /// built for it.
   static Future<void> applyDesktopViewport(WebViewController controller) async {
+    await controller.setBackgroundColor(const Color(0xFFFFFFFF));
     final platform = controller.platform;
     if (platform is AndroidWebViewController) {
       // The one line that matters. With no viewport meta on the page, Android
@@ -83,3 +138,4 @@ class PortalWebView {
     })();
   ''';
 }
+

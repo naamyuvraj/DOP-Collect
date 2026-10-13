@@ -38,6 +38,19 @@ class UpdateService {
     }
   }
 
+  /// Returns the currently active Shorebird patch number (e.g. 1, 9), or null
+  /// if running an unpatched base release or off-device.
+  Future<int?> currentPatchNumber() async {
+    final u = _updater;
+    if (u == null) return null;
+    try {
+      final patch = await u.readCurrentPatch();
+      return patch?.number;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Check for and download the latest patch. Safe to call every launch: it only
   /// downloads when the app is actually outdated. Returns true if a patch is
   /// staged and ready to apply on the next restart. Concurrent callers share the

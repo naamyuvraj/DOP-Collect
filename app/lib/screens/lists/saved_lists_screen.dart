@@ -119,6 +119,9 @@ class _SavedListsScreenState extends State<SavedListsScreen> {
   void _reload() {
     widget.lots.all().then((lots) {
       if (mounted) setState(() => _lots = lots);
+    }).catchError((e, st) {
+      debugPrint("Error loading lots in SavedListsScreen: $e");
+      if (mounted) setState(() => _lots = []);
     });
   }
 

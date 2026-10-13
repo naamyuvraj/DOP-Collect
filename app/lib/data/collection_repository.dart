@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import '../models/collection.dart';
+import '../services/cloud_sync.dart';
 import 'database.dart';
 import 'sync_ids.dart';
 
@@ -56,6 +59,7 @@ class SqfliteCollectionRepository implements CollectionRepository {
       'updated_at': syncStamp(),
       'deleted': 0,
     });
+    unawaited(CloudSync.run());
     return c.copyWith(id: id);
   }
 
@@ -75,6 +79,7 @@ class SqfliteCollectionRepository implements CollectionRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    unawaited(CloudSync.run());
   }
 
   @override
@@ -94,6 +99,7 @@ class SqfliteCollectionRepository implements CollectionRepository {
       where: 'id = ?',
       whereArgs: [c.id],
     );
+    unawaited(CloudSync.run());
   }
 
   @override

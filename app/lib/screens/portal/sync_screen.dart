@@ -160,22 +160,90 @@ class _SyncScreenState extends State<SyncScreen> {
     // screenshots on for himself — that setting is about his own convenience,
     // not a licence for a screen recorder to catch a live banking login.
     unawaited(ScreenSecurity.forceOn());
+    final delegate = NavigationDelegate(
+      onWebResourceError: (error) {
+        _t('web error: ${error.description} (${error.errorCode})');
+        unawaited(Analytics.error(
+          'portal_web_error',
+          'Portal resource error: ${error.description} (${error.errorCode})',
+          detail: 'errorType: ${error.errorType}',
+          screen: 'SyncScreen',
+        ));
+        if (mounted) {
+          setState(() {
+            _loginProblem = 'Portal connection error: ${error.description}';
+          });
+        }
+      },
+      onHttpError: (error) {
+        _t('http error: ${error.response?.statusCode}');
+        unawaited(Analytics.error(
+          'portal_http_error',
+          'Portal HTTP ${error.response?.statusCode}',
+          detail: 'request: ${error.request?.uri}',
+          screen: 'SyncScreen',
+        ));
+      },
+      onPageStarted: (url) {
+        _t('page started: $url');
+        unawaited(Analytics.track('portal_page_started', {'url': url}));
+      },
+      onPageFinished: (url) async {
+        _t('page finished: $url');
+        unawaited(Analytics.track('portal_page_finished', {'url': url}));
+        _engine.notifyPageFinished();
+        unawaited(
+            _controller.runJavaScript(PortalWebView.wideViewportMetaJs));
+
+        // If the portal loaded an expired session or blocked window, immediately
+        // relaunch a fresh login request rather than letting the screen become stale.
+        try {
+          final sessionStatus = _decode(await _controller
+              .runJavaScriptReturningResult(_sessionStatusJs));
+          if (sessionStatus == 'expired' || sessionStatus == 'blocked') {
+            _t('page finished: portal session $sessionStatus on $url — reloading fresh login request');
+            _loginInFlight = false;
+            _solvingCaptcha = false;
+            if (mounted) {
+              setState(() => _loginProblem =
+                  'Portal session expired. Starting a fresh session…');
+              _snack('Portal session expired — starting fresh session…');
+            }
+            await _controller.loadRequest(Uri.parse(Portal.agentLoginUrl));
+            return;
+          }
+        } catch (_) {}
+
+        // If on login page and an error is showing, display it so screen is never stale
+        try {
+          final onLogin = _decode(await _controller
+              .runJavaScriptReturningResult(_onLoginPageJs)).contains('true');
+          if (onLogin) {
+            final why = _decode(await _controller
+                .runJavaScriptReturningResult(_loginErrorJs));
+            if (why != '(no message on page)' && why.isNotEmpty) {
+              _t('page finished: login error detected -> $why');
+              if (mounted) {
+                setState(() => _loginProblem = why);
+                _snack('Portal: $why');
+              }
+              await _controller.runJavaScript(_clearCaptchaJs);
+            }
+          }
+        } catch (_) {}
+
+        unawaited(_resolveAutoLoginOutcome());
+        _captchaTries = 0;
+        unawaited(_armCaptchaSolve());
+        unawaited(_noteHumanCheck());
+        _maybeAutoStart();
+      },
+    );
+    PortalWebView.attachSslHandler(delegate, 'SyncScreen');
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(SyncScreen._desktopUa)
-      ..setNavigationDelegate(NavigationDelegate(
-        onPageFinished: (url) {
-          _t('page finished: $url');
-          _engine.notifyPageFinished();
-          unawaited(
-              _controller.runJavaScript(PortalWebView.wideViewportMetaJs));
-          unawaited(_resolveAutoLoginOutcome());
-          _captchaTries = 0;
-          unawaited(_armCaptchaSolve());
-          unawaited(_noteHumanCheck());
-          _maybeAutoStart();
-        },
-      ));
+      ..setNavigationDelegate(delegate);
     // Desktop layout, zoomed out to fit — before the first load, so the login
     // page never gets laid out at phone width even once. Fire-and-forget: the
     // WebView applies these settings to whatever it renders next, and blocking
@@ -344,65 +412,165 @@ class _SyncScreenState extends State<SyncScreen> {
   ''';
 
 
+  /// What session state the current page is in (session expired, blocked, or ok).
+  static const _sessionStatusJs = r'''
+    (function(){
+      var body = document.body ? (document.body.innerText || '') : '';
+      if (/Session (is |has )?Expired|session timed? ?out|invalid(ated)? session|session closed/i.test(body)) return 'expired';
+      if (/close this window|new browser window|previous click was still being processed|concurrent login|already logged in/i.test(body)) return 'blocked';
+      return 'ok';
+    })();
+  ''';
+
+  /// Clear the verification code input on the page after a failed attempt so a stale
+  /// answer doesn't stay in the form.
+  static const _clearCaptchaJs = r'''
+    (function(){
+      var c = document.querySelector('[name="AuthenticationFG.VERIFICATION_CODE"]')
+        || document.querySelector('[name*="VERIFICATION_CODE" i]');
+      if (c) {
+        c.value = '';
+        ['input','change'].forEach(function(t){
+          c.dispatchEvent(new Event(t,{bubbles:true}));
+        });
+      }
+    })();
+  ''';
+
+  /// Classify post-submit state accurately without guessing off intermediate transitions.
+  static const _classifyLoginStateJs = r'''
+    (function(){
+      var body = document.body ? (document.body.innerText || '') : '';
+      if (/Session (is |has )?Expired|session timed? ?out|invalid(ated)? session|session closed/i.test(body)) return 'session_expired';
+      if (/close this window|new browser window|previous click was still being processed|concurrent login|already logged in/i.test(body)) return 'blocked';
+      if (document.querySelector('#Accounts, a[name="HREF_Accounts"]') || /Welcome\s+Mr\/Ms/i.test(body)) {
+        return 'authenticated';
+      }
+      var id = document.querySelector('[name="AuthenticationFG.USER_PRINCIPAL"]');
+      var pw = document.querySelector('[name="AuthenticationFG.ACCESS_CODE"]');
+      if (id || pw) {
+        function t(e){ return e ? (e.innerText || e.textContent || '').replace(/\s+/g,' ').trim() : ''; }
+        var sels = '[role=alert], #MessageDisplay_TABLE, .orangebg, .redbg, .errorbg, span[class*="error" i], div[class*="error" i], td[class*="error" i], font[color*="red" i], font[color="#ff0000" i], .validationError, #ERROR_MESSAGE, [id*="error" i]';
+        var els = document.querySelectorAll(sels);
+        for(var i=0; i<els.length; i++){
+          var s = t(els[i]);
+          if(s && s.length > 2 && !/contact the PO|planned activities|maturing on|welcome to|terms and conditions/i.test(s)) {
+            return 'rejected:' + s;
+          }
+        }
+        return 'login_page';
+      }
+      return 'in_flight';
+    })();
+  ''';
+
   /// Decide whether the login we just submitted was accepted, and say why not.
-  ///
-  /// Tied to one attempt on purpose: it waits for the portal to answer, then
-  /// reads the page ONCE. A verdict attached to the wrong page is worse than no
-  /// verdict.
-  ///
-  /// It counts NOTHING against the day. There is no daily budget any more: the
-  /// app does not ration the agent's logins by the calendar, so a screen can
-  /// never refuse to log in because of something that happened at breakfast.
   Future<void> _judgeLoginAttempt(String guess) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 20));
-    var onLogin = true;
+    final deadline = DateTime.now().add(const Duration(seconds: 25));
+    var sawInFlight = false;
     while (DateTime.now().isBefore(deadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await Future<void>.delayed(const Duration(milliseconds: 600));
       if (!mounted) return;
+
+      String state;
       try {
-        onLogin = _decode(
-                await _controller.runJavaScriptReturningResult(_onLoginPageJs))
-            .contains('true');
+        state = _decode(await _controller
+            .runJavaScriptReturningResult(_classifyLoginStateJs));
       } catch (_) {
-        continue; // mid-navigation; the context will come back
+        sawInFlight = true;
+        continue; // mid-navigation
       }
-      if (!onLogin) break;
-    }
-    _loginInFlight = false;
-    if (!mounted) return;
-    if (!onLogin) {
-      _loginClicks = 0;
-      _t('auto-login: accepted ("$guess")');
-      if (mounted && _loginProblem != null) {
-        setState(() => _loginProblem = null);
+
+      if (state == 'in_flight') {
+        sawInFlight = true;
+        continue;
       }
-      return;
-    }
-    final why =
-        _decode(await _controller.runJavaScriptReturningResult(_loginErrorJs));
-    _t('auto-login: REJECTED ("$guess") -> $why');
-    unawaited(_autoCapture('login_rejected'));
-    // SHOW it. The portal states its reason on the page — wrong captcha, wrong
-    // password, account locked, session gone — and the app was reading that
-    // reason and then discarding it, leaving the agent staring at a login form
-    // that had already explained itself.
-    if (mounted) {
-      setState(() => _loginProblem = why == '(no message on page)'
-          ? 'The portal rejected the login but gave no reason.'
-          : why);
-      _snack(why == '(no message on page)'
-          ? 'Login rejected — no reason given. Tap the bug icon to send '
-              'diagnostics.'
-          : 'Portal says: $why');
+
+      if (state == 'authenticated') {
+        _loginInFlight = false;
+        _loginClicks = 0;
+        _t('login: accepted ("$guess")');
+        if (mounted && _loginProblem != null) {
+          setState(() => _loginProblem = null);
+        }
+        _maybeAutoStart();
+        return;
+      }
+
+      if (state == 'session_expired' || state == 'blocked') {
+        _loginInFlight = false;
+        _t('login: portal session $state ("$guess") — reloading fresh login');
+        if (mounted) {
+          setState(() =>
+              _loginProblem = 'Portal session expired. Starting a fresh session…');
+          _snack('Portal session expired — starting fresh session…');
+        }
+        await _controller.loadRequest(Uri.parse(Portal.agentLoginUrl));
+        return;
+      }
+
+      if (state.startsWith('rejected:')) {
+        final reason = state.substring('rejected:'.length).trim();
+        _loginInFlight = false;
+        _t('login: REJECTED ("$guess") -> $reason');
+        unawaited(_autoCapture('login_rejected'));
+        if (mounted) {
+          setState(() => _loginProblem = reason);
+          _snack('Portal says: $reason');
+        }
+        await _controller.runJavaScript(_clearCaptchaJs);
+        if (_loginClicks < 4 && !_awaitingHuman) {
+          _t('login: scheduling auto-retry after rejection (attempt $_loginClicks/4)');
+          Future<void>.delayed(const Duration(milliseconds: 800), () {
+            if (mounted && !_busy && !_loginInFlight && !_autoStarted) {
+              _armCaptchaSolve();
+            }
+          });
+        } else if (_loginClicks >= 4 && mounted) {
+          setState(() => _loginProblem =
+              'Automatic login paused ($reason). Please check the captcha and tap Log in.');
+        }
+        return;
+      }
+
+      if (sawInFlight) {
+        // Navigated away and landed back on login page without explicit alert
+        final why = _decode(
+            await _controller.runJavaScriptReturningResult(_loginErrorJs));
+        _loginInFlight = false;
+        _t('login: reloaded login page -> $why');
+        unawaited(_autoCapture('login_rejected'));
+        if (mounted) {
+          final msg = why == '(no message on page)'
+              ? 'The portal reloaded the login form. Retrying…'
+              : why;
+          setState(() => _loginProblem = msg);
+          _snack('Portal: $msg');
+        }
+        await _controller.runJavaScript(_clearCaptchaJs);
+        if (_loginClicks < 4 && !_awaitingHuman) {
+          _t('login: auto-retrying with fresh captcha (attempt $_loginClicks/4)');
+          Future<void>.delayed(const Duration(milliseconds: 800), () {
+            if (mounted && !_busy && !_loginInFlight && !_autoStarted) {
+              _armCaptchaSolve();
+            }
+          });
+        } else if (_loginClicks >= 4 && mounted) {
+          setState(() => _loginProblem =
+              'Automatic login paused. Please type the captcha and tap Log in.');
+        }
+        return;
+      }
     }
 
-    if (_loginClicks < 4 && !_awaitingHuman) {
-      _t('auto-login: scheduling auto-retry after rejection (attempt $_loginClicks/4)');
-      Future<void>.delayed(const Duration(milliseconds: 800), () {
-        if (mounted && !_busy && !_loginInFlight && !_autoStarted) {
-          _armCaptchaSolve();
-        }
-      });
+    _loginInFlight = false;
+    if (mounted) {
+      final why = _decode(
+          await _controller.runJavaScriptReturningResult(_loginErrorJs));
+      if (why != '(no message on page)') {
+        setState(() => _loginProblem = why);
+        _snack('Portal says: $why');
+      }
     }
   }
 
@@ -414,12 +582,14 @@ class _SyncScreenState extends State<SyncScreen> {
         .replace(/\s+/g,' ').trim():'';}
       var out=[];
       var sels='[role=alert], #MessageDisplay_TABLE, .orangebg, .redbg,'
-        +' .errorbg, span[class*="error" i], div[class*="error" i],'
-        +' font[color="red"], .validationError';
+        +' .errorbg, span[class*="error" i], div[class*="error" i], td[class*="error" i],'
+        +' font[color*="red" i], font[color="#ff0000" i], .validationError, #ERROR_MESSAGE, [id*="error" i]';
       var els=document.querySelectorAll(sels);
       for(var i=0;i<els.length;i++){
         var s=t(els[i]);
-        if(s && s.length>2 && out.indexOf(s)===-1) out.push(s);
+        if(s && s.length>2 && !/contact the PO|planned activities|maturing on|welcome to|terms and conditions/i.test(s) && out.indexOf(s)===-1) {
+          out.push(s);
+        }
       }
       return out.length ? out.slice(0,3).join(' | ') : '(no message on page)';
     })();
@@ -597,27 +767,44 @@ class _SyncScreenState extends State<SyncScreen> {
   /// A cheap fingerprint of the captcha image currently on the page.
   ///
   /// The login page refreshes its captcha from an image `onload` handler
-  /// (`<img id="TEXTIMAGE" onload="captchaRefresh()">`). If that fires after we
-  /// have read the picture, the code we are holding answers an image the server
-  /// has already thrown away — so the submission is rejected with a captcha
-  /// that looks perfectly correct on screen. That is the "right captcha, still
-  /// fails" report.
+  /// on `#TEXTIMAGE` (which calls `captchaRefresh()` and updates `#IMAGECAPTCHA`).
+  /// If that fires after we have read the picture, the code we are holding answers
+  /// an image the server has already thrown away — so the submission is rejected
+  /// with a captcha that looks perfectly correct on screen.
+  /// That is the "right captcha, still fails" report.
   static const _captchaSigJs = r'''
     (function(){
-      var img=document.querySelector('#TEXTIMAGE')
+      var img = document.querySelector('#IMAGECAPTCHA')
+        || document.querySelector('img[id*="IMAGECAPTCHA" i]')
+        || document.querySelector('img[src*="AuthenticationController" i]')
         || document.querySelector('img[src*="captcha" i]')
-        || document.querySelector('img[id*="IMAGE" i]');
-      if(!img || !img.complete || !img.naturalWidth) return '';
+        || document.querySelector('img[id*="captcha" i]');
+      if(!img){
+        var all = document.querySelectorAll('img');
+        for(var i=0; i<all.length; i++){
+          var src = all[i].src || '';
+          var id = all[i].id || '';
+          if(!/reset|refresh|audio|icon|logo|banner/i.test(src + ' ' + id)){
+            if(/AuthenticationController/i.test(src) || (all[i].naturalWidth > 50 && all[i].naturalWidth < 300 && all[i].naturalHeight > 15 && all[i].naturalHeight < 80)){
+              img = all[i]; break;
+            }
+          }
+        }
+      }
+      if(!img || !img.complete || !(img.naturalWidth || img.width)) return '';
       try{
-        var c=document.createElement('canvas');
-        c.width=32; c.height=16;
-        var x=c.getContext('2d');
-        x.drawImage(img,0,0,32,16);
-        var d=x.getImageData(0,0,32,16).data;
-        var h=0;
-        for(var i=0;i<d.length;i+=4){ h=((h<<5)-h+d[i])|0; }
-        return String(h);
-      }catch(e){ return ''; }
+        var c = document.createElement('canvas');
+        c.width = 32; c.height = 16;
+        var x = c.getContext('2d');
+        x.drawImage(img, 0, 0, 32, 16);
+        var d = x.getImageData(0, 0, 32, 16).data;
+        var h = 0;
+        for(var i=0; i<d.length; i+=4){ h = ((h << 5) - h + d[i]) | 0; }
+        var srcKey = (img.getAttribute('src') || img.src || '').split('?')[0];
+        return srcKey + '_' + String(h);
+      }catch(e){
+        return (img.getAttribute('src') || img.src || '');
+      }
     })();
   ''';
 
@@ -2449,13 +2636,18 @@ class _SyncScreenState extends State<SyncScreen> {
                                 : 'Sync'),
         actions: [
           IconButton(
-              tooltip: 'Share diagnostics',
-              icon: const Icon(Icons.bug_report_outlined),
-              onPressed: _shareDiagnostics),
-          IconButton(
-              tooltip: 'Copy page HTML (debug)',
-              icon: const Icon(Icons.code_rounded),
-              onPressed: _copyHtml),
+              tooltip: 'Refresh portal',
+              icon: const Icon(Icons.refresh),
+              onPressed: () async {
+                _loginInFlight = false;
+                _solvingCaptcha = false;
+                _autoLoginPending = false;
+                if (mounted) {
+                  setState(() => _loginProblem = 'Refreshing portal…');
+                  _snack('Refreshing login page…');
+                }
+                await _controller.loadRequest(Uri.parse(Portal.agentLoginUrl));
+              }),
           IconButton(
               tooltip: 'Auto-fill captcha',
               icon: const Icon(Icons.auto_fix_high_outlined),
@@ -2464,6 +2656,31 @@ class _SyncScreenState extends State<SyncScreen> {
               tooltip: 'Saved login',
               icon: const Icon(Icons.key_outlined),
               onPressed: _editLogin),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            onSelected: (val) {
+              if (val == 'diag') _shareDiagnostics();
+              if (val == 'html') _copyHtml();
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'diag',
+                child: ListTile(
+                  leading: Icon(Icons.bug_report_outlined),
+                  title: Text('Share diagnostics'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'html',
+                child: ListTile(
+                  leading: Icon(Icons.code_rounded),
+                  title: Text('Copy page HTML'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
+          ),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(24),
@@ -2487,7 +2704,7 @@ class _SyncScreenState extends State<SyncScreen> {
       ),
       body: Stack(
         children: [
-          WebViewWidget(controller: _controller),
+          PortalWebView.buildWidget(_controller),
           if (_busy)
             Container(
               color: Colors.black.withValues(alpha: 0.45),

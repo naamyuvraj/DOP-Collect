@@ -150,8 +150,8 @@ void main() {
     test('a build with no dart-defines names itself', () async {
       // The exact production incident: a Shorebird patch built without
       // --dart-define-from-file=env.json disables every cloud call at once.
-      SupabaseConfig.testUrl = null;
-      SupabaseConfig.testAnonKey = null;
+      SupabaseConfig.testUrl = '';
+      SupabaseConfig.testAnonKey = '';
       await Subscription.refresh();
       expect(Subscription.lastStatusError, contains('no server configuration'));
     });

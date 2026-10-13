@@ -26,10 +26,10 @@ Products in the repo:
 
 | Product | Dir | State |
 |---|---|---|
-| Agent app (Android + desktop web) | `app/` | Live, shipping patches via Shorebird |
+| Agent app (Android) | `app/` | Live, shipping patches via Shorebird |
+| Agent desktop workspace (Next.js) | `customer-app/` | **Built.** Mapped to Supabase, 500 accounts, khata ledger, lots, calculator |
 | Admin dashboard (Next.js, Vercel) | `admin/` | Live, large |
 | Backend (Supabase edge fns + SQL) | `backend/` | Live, grew a new `sync` fn |
-| Customer app | `customer-app/` | **Not started.** Placeholder README only |
 
 ---
 

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import '../models/lot.dart';
+import '../services/cloud_sync.dart';
 import 'database.dart';
 import 'sync_ids.dart';
 
@@ -33,6 +36,7 @@ class SqfliteLotRepository implements LotRepository {
       'updated_at': syncStamp(),
       'deleted': 0,
     });
+    unawaited(CloudSync.run());
     return lot.copyWith(id: id);
   }
 
@@ -49,6 +53,7 @@ class SqfliteLotRepository implements LotRepository {
       where: 'id = ?',
       whereArgs: [lot.id],
     );
+    unawaited(CloudSync.run());
   }
 
   @override
@@ -63,6 +68,7 @@ class SqfliteLotRepository implements LotRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    unawaited(CloudSync.run());
   }
 }
 

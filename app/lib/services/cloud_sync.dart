@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
+import '../data/app_settings.dart';
 import '../data/database.dart';
 import 'analytics.dart';
 import '../data/session.dart';
@@ -20,6 +21,7 @@ class SyncReport {
     this.ok = true,
     this.code,
     this.message = '',
+    this.syncedAtMs = 0,
   });
 
   final int pushed;
@@ -30,6 +32,7 @@ class SyncReport {
   /// local one (`offline`, `not_configured`).
   final String? code;
   final String message;
+  final int syncedAtMs;
 
   bool get changedAnything => pushed > 0 || pulled > 0;
 
@@ -92,6 +95,18 @@ class CloudSync {
   /// Trigger an auto-sync run if not already running.
   static Future<SyncReport?> triggerAutoSync({Database? db}) async {
     return run(db: db);
+  }
+
+  /// Ensures the app has synced with the cloud in the last 24 hours.
+  /// If the last sync was more than 24 hours ago (or never) and the device is
+  /// online, triggers an automatic sync callback.
+  static Future<SyncReport?> ensureSyncedWithin24Hours({Database? db}) async {
+    final last = await AppSettings.lastSyncMs();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (last == 0 || (now - last) >= const Duration(hours: 24).inMilliseconds) {
+      return run(db: db);
+    }
+    return null;
   }
 
   // Both marks are keyed by the agent whose book they describe.
@@ -174,17 +189,7 @@ class CloudSync {
 
     for (final table in _tables) {
       final since = highWater[table] as String? ?? '';
-      var rows = await _dirtyRows(database, table, since);
-      if (rows.isEmpty && since.isNotEmpty) {
-        // High-water mark was filtering out local rows, but server may be empty.
-        // If SQLite has local rows, force a full sync pass so book_accounts is populated.
-        final localCount = Sqflite.firstIntValue(
-                await database.rawQuery('SELECT COUNT(*) FROM $table')) ??
-            0;
-        if (localCount > 0) {
-          rows = await _dirtyRows(database, table, '');
-        }
-      }
+      final rows = await _dirtyRows(database, table, since);
       if (rows.isEmpty) continue;
       sending[table] = rows;
       // Rule 2: the mark is the newest row we are ACTUALLY sending, read off
@@ -302,7 +307,14 @@ class CloudSync {
       }
     } catch (_) {}
 
-    return SyncReport(pushed: totalPushed, pulled: totalPulled);
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    await AppSettings.setLastSyncNow();
+
+    return SyncReport(
+      pushed: totalPushed,
+      pulled: totalPulled,
+      syncedAtMs: nowMs,
+    );
   }
 
   /// A server reply that means "stop", turned into a report. Null = carry on.

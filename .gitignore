@@ -34,6 +34,9 @@ backend/supabase/.temp/
 env.json
 env.local.json
 *.env
+*.env.local
+customer-app/.env*
+
 
 # Internal strategy notes — keep local
 prod.md

@@ -48,6 +48,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Uint8List? _photoBytes; // decoded once, not on every frame (P4)
   Fortnight _half = Fortnight.first; // segmented First/Second-half toggle
   bool _balanceHidden = true; // balance hero masked by default (privacy)
+  StreamSubscription<SyncReport>? _syncSub;
+  Timer? _counterTimer;
+  int _lastSyncMs = 0;
 
   @override
   void initState() {
@@ -62,9 +65,33 @@ class _HomeDashboardState extends State<HomeDashboard> {
       widget.repo.maturedSince(maturedFrom(DateTime.now())),
     ]).then((r) => [...r[0], ...r[1]]);
     _loadProfile();
+
+    // Callback whenever an online sync finishes: update counter & reload cards
+    _syncSub = CloudSync.syncStream.listen((report) {
+      if (!mounted) return;
+      if (report.ok) {
+        setState(() {
+          if (report.syncedAtMs > 0) _lastSyncMs = report.syncedAtMs;
+        });
+        _reload();
+      }
+    });
+
+    // 60-second counter tick so "just now" / "X min ago" stays live
+    _counterTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (mounted) setState(() {});
+    });
+
+    // Check if sync is overdue (>= 24 hours) and auto-sync if online
+    unawaited(CloudSync.ensureSyncedWithin24Hours());
   }
 
-  int _lastSyncMs = 0;
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    _counterTimer?.cancel();
+    super.dispose();
+  }
 
   void _loadProfile() {
     AppSettings.lastSyncMs().then((v) {
@@ -186,14 +213,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
           final total = AccountFilter.all.statOf(all, now);
 
           if (all.isEmpty) {
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-              children: [
-                _header(),
-                const SizedBox(height: 18),
-                const UpdateBanner(),
-                _emptyState(),
-              ],
+            return RefreshIndicator(
+              onRefresh: () async {
+                await CloudSync.run();
+                _reload();
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                children: [
+                  _header(),
+                  const SizedBox(height: 18),
+                  const UpdateBanner(),
+                  _emptyState(),
+                ],
+              ),
             );
           }
 
@@ -201,60 +235,67 @@ class _HomeDashboardState extends State<HomeDashboard> {
             return _desktopBody(all, s, total);
           }
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-            children: [
-              _header(),
-              const SizedBox(height: 18),
-              const UpdateBanner(),
-              _announcementBanner(),
-              _lastSyncedLine(),
-              // Balance hero — hidden by default for privacy; the eye reveals it.
-              FocalCard(
-                label: 'Monthly Book',
-                amount: inr(total.amount),
-                sublabel: '${all.length} accounts',
-                hidden: _balanceHidden,
-                onToggleVisibility: () =>
-                    setState(() => _balanceHidden = !_balanceHidden),
-              ),
-              const SizedBox(height: 18),
-              // First + Second half folded into one card with a segmented
-              // toggle, instead of two near-identical ~200px sections.
-              _collectionPanel(s),
-              _section(
-                title: 'Attention',
-                children: [
-                  _sum('Defaulters', AppTheme.red, AccountFilter.defaulters, s),
-                  const SizedBox(height: 10),
-                  // "of which" is not decoration. Freezing soon is every
-                  // account 6+ months behind, so it is a strict SUBSET of
-                  // Defaulters — the same customers, counted again. Two plain
-                  // totals stacked in one panel read as two separate problems
-                  // and invite adding them together.
-                  _sum('of which freezing soon (6 mo+)', AppTheme.red,
-                      AccountFilter.aboutToFreeze, s,
-                      rank: 1),
-                ],
-              ),
-              // New Accounts — always visible.
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: _newAccountsCard(s),
-              ),
-              // Portfolio — visible by default (no "See more" gate).
-              _section(
-                title: 'Portfolio',
-                children: [
-                  _sum('Maturity', AppTheme.green, AccountFilter.maturity, s,
-                      amount: false),
-                  const SizedBox(height: 10),
-                  _sum('Advanced Paid', AppTheme.accent,
-                      AccountFilter.advancedPaid, s,
-                      amount: false, rank: 1),
-                ],
-              ),
-            ],
+          return RefreshIndicator(
+            onRefresh: () async {
+              await CloudSync.run();
+              _reload();
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+              children: [
+                _header(),
+                const SizedBox(height: 18),
+                const UpdateBanner(),
+                _announcementBanner(),
+                _lastSyncedLine(),
+                // Balance hero — hidden by default for privacy; the eye reveals it.
+                FocalCard(
+                  label: 'Monthly Book',
+                  amount: inr(total.amount),
+                  sublabel: '${all.length} accounts',
+                  hidden: _balanceHidden,
+                  onToggleVisibility: () =>
+                      setState(() => _balanceHidden = !_balanceHidden),
+                ),
+                const SizedBox(height: 18),
+                // First + Second half folded into one card with a segmented
+                // toggle, instead of two near-identical ~200px sections.
+                _collectionPanel(s),
+                _section(
+                  title: 'Attention',
+                  children: [
+                    _sum('Defaulters', AppTheme.red, AccountFilter.defaulters, s),
+                    const SizedBox(height: 10),
+                    // "of which" is not decoration. Freezing soon is every
+                    // account 6+ months behind, so it is a strict SUBSET of
+                    // Defaulters — the same customers, counted again. Two plain
+                    // totals stacked in one panel read as two separate problems
+                    // and invite adding them together.
+                    _sum('of which freezing soon (6 mo+)', AppTheme.red,
+                        AccountFilter.aboutToFreeze, s,
+                        rank: 1),
+                  ],
+                ),
+                // New Accounts — always visible.
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: _newAccountsCard(s),
+                ),
+                // Portfolio — visible by default (no "See more" gate).
+                _section(
+                  title: 'Portfolio',
+                  children: [
+                    _sum('Maturity', AppTheme.green, AccountFilter.maturity, s,
+                        amount: false),
+                    const SizedBox(height: 10),
+                    _sum('Advanced Paid', AppTheme.accent,
+                        AccountFilter.advancedPaid, s,
+                        amount: false, rank: 1),
+                  ],
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -570,29 +611,56 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   Widget _lastSyncedLine() {
-    if (_lastSyncMs == 0) return const SizedBox(height: 6);
+    final hasSync = _lastSyncMs > 0;
     final when = DateTime.fromMillisecondsSinceEpoch(_lastSyncMs);
-    final ago = DateTime.now().difference(when);
-    final stale = ago.inHours >= 24;
-    final text = ago.inMinutes < 1
-        ? 'just now'
-        : ago.inMinutes < 60
-            ? '${ago.inMinutes} min ago'
-            : ago.inHours < 24
-                ? '${ago.inHours} hr ago'
-                : '${ago.inDays} day${ago.inDays == 1 ? '' : 's'} ago';
+    final ago = hasSync ? DateTime.now().difference(when) : const Duration(days: 99);
+    final text = !hasSync
+        ? 'Never'
+        : ago.inMinutes < 1
+            ? 'just now'
+            : ago.inMinutes < 60
+                ? '${ago.inMinutes}m ago'
+                : ago.inHours < 24
+                    ? '${ago.inHours}h ago'
+                    : '${ago.inDays}d ago';
+
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 10),
-      child: Row(
-        children: [
-          Icon(Icons.schedule_rounded,
-              size: 14, color: stale ? AppTheme.amber : AppTheme.inkFaint),
-          const SizedBox(width: 6),
-          Text('Last synced: $text',
-              style: AppTheme.body(12.5,
-                  weight: FontWeight.w600,
-                  color: stale ? AppTheme.amber : AppTheme.inkMuted)),
-        ],
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: _cloudSyncing ? null : _cloudSync,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_cloudSyncing) ...[
+                const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 8),
+                Text('Syncing with cloud…',
+                    style: AppTheme.body(12, weight: FontWeight.w600, color: AppTheme.inkMuted)),
+              ] else ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF10B981), // Calm emerald green
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  hasSync ? 'Online · Synced $text' : 'Online · Tap to sync',
+                  style: AppTheme.body(12, weight: FontWeight.w600, color: AppTheme.inkMuted),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

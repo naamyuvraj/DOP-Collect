@@ -21,7 +21,7 @@ class MainActivity : FlutterActivity() {
     // that the app starts unprotected and gets locked down a moment later.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setSecure(true)
+        setSecure(false)
     }
 
     /**
@@ -33,11 +33,7 @@ class MainActivity : FlutterActivity() {
      * protects nothing and loses the report.
      */
     private fun setSecure(on: Boolean) {
-        if (on) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

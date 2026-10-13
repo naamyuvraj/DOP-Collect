@@ -11,6 +11,7 @@ import '../data/app_settings.dart';
 import '../data/credentials.dart';
 import '../data/database.dart';
 import '../services/analytics.dart';
+import '../services/cloud_sync.dart';
 import '../services/otp_service.dart';
 import '../services/remote_config.dart';
 import '../theme/app_theme.dart';
@@ -39,11 +40,14 @@ class OnboardingLogin extends StatefulWidget {
 class _OnboardingLoginState extends State<OnboardingLogin> {
   final _agentName = TextEditingController();
   final _userId = TextEditingController();
+  final _loginUserId = TextEditingController();
   final _password = TextEditingController();
+  final _loginPassword = TextEditingController();
   final _phone = TextEditingController(); // sign-up / edit
   final _loginPhone = TextEditingController(); // log-in tab
   bool _busy = false;
   bool _obscure = true;
+  bool _loginObscure = true;
   bool _agreed = false; // privacy policy accepted (sign up)
   String _photo = '';
   bool _otpOn = RemoteConfig.otpRequired;
@@ -64,13 +68,15 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
       if (mounted) setState(() => _photo = v);
     });
     Credentials.load().then((c) {
-      // `DOP.` is the same for every agent on this portal, so it is filled in
-      // and he types only his own code after it.
-      _userId.text =
-          c.agentId.isEmpty ? Credentials.dopPrefix : c.agentId;
+      final defaultId = c.agentId.isEmpty ? Credentials.dopPrefix : c.agentId;
+      _userId.text = defaultId;
       _userId.selection =
           TextSelection.collapsed(offset: _userId.text.length);
+      _loginUserId.text = defaultId;
+      _loginUserId.selection =
+          TextSelection.collapsed(offset: _loginUserId.text.length);
       _password.text = c.password;
+      _loginPassword.text = c.password;
     });
     if (OtpService.signedOutRemotely) {
       OtpService.signedOutRemotely = false;
@@ -83,7 +89,15 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
 
   @override
   void dispose() {
-    for (final c in [_agentName, _userId, _password, _phone, _loginPhone]) {
+    for (final c in [
+      _agentName,
+      _userId,
+      _loginUserId,
+      _password,
+      _loginPassword,
+      _phone,
+      _loginPhone,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -135,11 +149,15 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
 
   Future<void> _persist(
       {required String agentId, required String phone}) async {
-    await AppSettings.setAgentName(_agentName.text);
+    if (_agentName.text.trim().isNotEmpty) {
+      await AppSettings.setAgentName(_agentName.text);
+    }
     await AppSettings.setProfilePhoto(_photo);
     if (phone.isNotEmpty) await AppSettings.setMobile(phone);
     // DOP login: on-device only, in the encrypted Keystore.
-    await Credentials(agentId: agentId, password: _password.text).save();
+    final pass =
+        _password.text.isNotEmpty ? _password.text : _loginPassword.text;
+    await Credentials(agentId: agentId, password: pass).save();
     // Open THIS agent's book before the first screen reads one. On a phone
     // that has held another agent's book, this is what stops the two merging:
     // a book already stamped with a different agent is set aside (kept on
@@ -157,6 +175,8 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
     // Idempotent, and a no-op for the sign-up path where verify already carried
     // the id.
     unawaited(OtpService.bindAgent());
+    // Immediately pull down all cloud data for this Agent ID onto the new device.
+    unawaited(CloudSync.run());
     if (!mounted) return;
     widget.onDone?.call();
   }
@@ -188,34 +208,31 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
     await _finish();
   }
 
-  /// Log in: mobile number + OTP only. The DOP login stays whatever is already
-  /// on this device (entered at Sync if this is a fresh phone — never stored on
-  /// our server).
+  /// Log in: Agent ID + password (+ phone OTP when active).
   Future<void> _login() async {
-    if (_digits(_loginPhone).length != 10) {
-      _snack('Enter your registered 10-digit mobile number.');
+    final agentId = Credentials.normaliseAgentId(_loginUserId.text);
+    final password = _loginPassword.text.trim();
+    if (agentId.isEmpty || password.isEmpty) {
+      _snack('Please enter your Agent ID and password.');
       return;
     }
-    final agentId = (await Credentials.load()).agentId; // '' on a new device
-    if (!await _verifyPhone(_digits(_loginPhone), agentId)) return;
-    await AppSettings.setMobile(_digits(_loginPhone));
-    if (!mounted) return;
-    // Option A: the DOP login lives only on the device. On a fresh phone it
-    // isn't here yet, so collect it now (profile form) before entering the app —
-    // otherwise Sync would run with no credentials and fail on the captcha.
-    if (!await ensureDopLogin(context)) return;
+    final phoneDigits = _digits(_loginPhone);
+    if (_otpOn) {
+      if (phoneDigits.length != 10) {
+        _snack('Enter your registered 10-digit mobile number.');
+        return;
+      }
+      if (!await _verifyPhone(phoneDigits, agentId)) return;
+      await AppSettings.setMobile(phoneDigits);
+    }
     setState(() => _busy = true);
+    await _persist(agentId: agentId, phone: phoneDigits);
     await _finish();
   }
 
   /// Edit profile (no OTP) — just save the details.
   Future<void> _saveEdit() async {
     final agentId = Credentials.normaliseAgentId(_userId.text);
-    // Agent name is required here for the same reason it is on sign-up. This
-    // form is what the "Log in" tab pushes on a fresh phone (via
-    // ensureDopLogin), and it used to check only the ID and password — so an
-    // agent who joined that way ended up with no name at all. That is the name
-    // on his receipts and the one the admin list shows him by.
     if (_agentName.text.trim().isEmpty ||
         agentId.isEmpty ||
         _password.text.isEmpty) {
@@ -241,16 +258,7 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
         showPrivacy: false,
       );
     }
-    if (_otpOn) return _tabbed();
-    return _formScaffold(
-      title: 'Welcome',
-      subtitle: 'Set up your agent profile and DOP login. Saved on this phone '
-          'only — you just type the captcha each sync.',
-      onSave: _signup,
-      saveLabel: 'Create account',
-      showPhone: false,
-      showPrivacy: true,
-    );
+    return _tabbed();
   }
 
   Widget _tabbed() {
@@ -304,16 +312,28 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
             style: AppTheme.display(24, weight: FontWeight.w800)),
         const SizedBox(height: 6),
         Text(
-          'We\'ll send a code to this number.',
+          _otpOn
+              ? 'Log in with your Agent ID, password, and registered mobile.'
+              : 'Log in with your Agent ID and Password to restore your saved book.',
           style: AppTheme.body(14, color: AppTheme.inkMuted, height: 1.4),
         ),
         const SizedBox(height: 22),
-        _phoneField(_loginPhone, 'Registered mobile number'),
+        _field(_loginUserId, 'User ID (Agent ID)', Icons.tag),
+        _passwordFieldCustom(
+          controller: _loginPassword,
+          obscure: _loginObscure,
+          onToggleObscure: () =>
+              setState(() => _loginObscure = !_loginObscure),
+        ),
+        _phoneField(
+          _loginPhone,
+          _otpOn ? 'Registered mobile number' : 'Mobile number (optional)',
+        ),
         const SizedBox(height: 24),
         PushButton(
           onPressed: _busy ? null : _login,
           color: AppTheme.black,
-          child: _btnChild('Send code & log in'),
+          child: _btnChild('Log in & restore book'),
         ),
       ],
     );
@@ -566,29 +586,34 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
     );
   }
 
-  Widget _passwordField() {
+  Widget _passwordFieldCustom({
+    required TextEditingController controller,
+    required bool obscure,
+    required VoidCallback onToggleObscure,
+    String label = 'Password',
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Container(
         decoration: AppTheme.card(radius: 16),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: TextField(
-          controller: _password,
-          obscureText: _obscure,
+          controller: controller,
+          obscureText: obscure,
           style: AppTheme.body(15, weight: FontWeight.w600),
           decoration: InputDecoration(
-            labelText: 'Password',
+            labelText: label,
             labelStyle: AppTheme.body(13, color: AppTheme.inkMuted),
             prefixIcon:
                 Icon(Icons.lock_outline, color: AppTheme.inkFaint, size: 20),
             suffixIcon: IconButton(
               icon: Icon(
-                  _obscure
+                  obscure
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
                   color: AppTheme.inkFaint,
                   size: 20),
-              onPressed: () => setState(() => _obscure = !_obscure),
+              onPressed: onToggleObscure,
             ),
             border: InputBorder.none,
           ),
@@ -596,6 +621,12 @@ class _OnboardingLoginState extends State<OnboardingLogin> {
       ),
     );
   }
+
+  Widget _passwordField() => _passwordFieldCustom(
+        controller: _password,
+        obscure: _obscure,
+        onToggleObscure: () => setState(() => _obscure = !_obscure),
+      );
 
   Widget _field(TextEditingController c, String label, IconData icon,
       {bool obscure = false, TextInputType? keyboard}) {

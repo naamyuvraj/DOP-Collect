@@ -95,15 +95,15 @@ class LotItem {
       };
 
   factory LotItem.fromJson(Map<String, Object?> j) => LotItem(
-        accountNumber: j['a'] as String,
-        customerName: j['n'] as String,
-        denomination: (j['d'] as num).toInt(),
-        installments: (j['i'] as num).toInt(),
-        chequeNumber: j['cn'] as String?,
-        bankAccountNumber: j['ba'] as String?,
-        aslaas: j['as'] as String?,
-        rebate: (j['rb'] as num?)?.toInt(),
-        defaultFee: (j['df'] as num?)?.toInt(),
+        accountNumber: (j['a'] ?? j['account_number'] ?? '') as String,
+        customerName: (j['n'] ?? j['customer_name'] ?? '') as String,
+        denomination: ((j['d'] ?? j['amount'] ?? j['denomination'] ?? 0) as num).toInt(),
+        installments: ((j['i'] ?? j['installments'] ?? 1) as num).toInt(),
+        chequeNumber: (j['cn'] ?? j['cheque_number']) as String?,
+        bankAccountNumber: (j['ba'] ?? j['bank_account_number']) as String?,
+        aslaas: (j['as'] ?? j['aslaas']) as String?,
+        rebate: ((j['rb'] ?? j['rebate']) as num?)?.toInt(),
+        defaultFee: ((j['df'] ?? j['default_fee']) as num?)?.toInt(),
       );
 }
 

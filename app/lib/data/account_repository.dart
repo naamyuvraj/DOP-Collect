@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../models/rd_account.dart';
+import '../services/cloud_sync.dart';
 import 'database.dart';
 import 'sync_ids.dart';
 import 'portal/agent_list_parser.dart';
@@ -199,6 +201,7 @@ class SqfliteAccountRepository implements AccountRepository {
       where: 'account_number = ?',
       whereArgs: [accountNumber],
     );
+    unawaited(CloudSync.run());
   }
 
   @override
@@ -212,6 +215,7 @@ class SqfliteAccountRepository implements AccountRepository {
             where: 'account_number = ?', whereArgs: [e.key]);
       }
     });
+    unawaited(CloudSync.run());
   }
 
   @override
@@ -226,6 +230,7 @@ class SqfliteAccountRepository implements AccountRepository {
       where: 'account_number = ?',
       whereArgs: [accountNumber],
     );
+    unawaited(CloudSync.run());
   }
 
   @override
@@ -245,6 +250,7 @@ class SqfliteAccountRepository implements AccountRepository {
         );
       }
     });
+    unawaited(CloudSync.run());
     return written;
   }
 
@@ -366,6 +372,7 @@ class SqfliteAccountRepository implements AccountRepository {
       }
       await batch.commit(noResult: true);
     });
+    unawaited(CloudSync.run());
     return MergeReport(closed: closed, refusedClosures: refused);
   }
 
@@ -459,6 +466,7 @@ class SqfliteAccountRepository implements AccountRepository {
         written++;
       }
     });
+    unawaited(CloudSync.run());
     return written;
   }
 
@@ -486,6 +494,7 @@ class SqfliteAccountRepository implements AccountRepository {
       where: 'account_number = ?',
       whereArgs: [d.accountNumber],
     );
+    unawaited(CloudSync.run());
   }
 }
 

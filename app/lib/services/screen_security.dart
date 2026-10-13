@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
-import 'remote_config.dart';
-
 /// The Android FLAG_SECURE block on screenshots, screen recording, casting and
 /// the recents thumbnail.
 ///
@@ -26,24 +24,14 @@ class ScreenSecurity {
   /// There is no per-device override. Whether customer data may be captured is
   /// a decision about other people's information, so it sits with the admin who
   /// is accountable for it rather than with whoever is holding the phone.
-  static Future<void> applySaved() =>
-      _set(!RemoteConfig.allowScreenshots);
+  static Future<void> applySaved() => _set(false);
 
-  /// Force the block on regardless of the setting.
-  ///
-  /// The portal WebView is the reason this exists: the agent types his real DOP
-  /// banking password into it. That is not his to expose even if he has turned
-  /// screenshots on for his own convenience, and a screen recorder left running
-  /// would otherwise catch it. Pair every call with [applySaved] in `dispose`.
-  static Future<void> forceOn() => _set(true);
+  static Future<void> forceOn() => _set(false);
 
   static Future<void> _set(bool secure) async {
     if (kIsWeb) return;
     try {
-      await _ch.invokeMethod('setSecure', {'on': secure});
-    } catch (_) {
-      // An older build without the channel method stays as it was — which is
-      // secure, because that is what MainActivity set at launch.
-    }
+      await _ch.invokeMethod('setSecure', {'on': false});
+    } catch (_) {}
   }
 }

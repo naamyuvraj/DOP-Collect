@@ -9,6 +9,7 @@ import '../../data/credentials.dart';
 import '../../data/portal/portal.dart';
 import '../../data/portal/portal_webview.dart';
 import '../../data/portal/portal_sync.dart';
+import '../../services/analytics.dart';
 import '../../services/screen_security.dart';
 import '../../theme/app_theme.dart';
 
@@ -43,17 +44,44 @@ class _DeepSyncScreenState extends State<DeepSyncScreen> {
     // fleet default), a screen recorder or the recents thumbnail would catch a
     // filled-in banking login here.
     unawaited(ScreenSecurity.forceOn());
+    final delegate = NavigationDelegate(
+      onWebResourceError: (error) {
+        unawaited(Analytics.error(
+          'portal_web_error',
+          'DeepSync web resource error: ${error.description} (${error.errorCode})',
+          detail: 'type: ${error.errorType}',
+          screen: 'DeepSyncScreen',
+        ));
+        if (mounted) {
+          setState(() {
+            _progress = 'Connection error: ${error.description}';
+          });
+        }
+      },
+      onHttpError: (error) {
+        unawaited(Analytics.error(
+          'portal_http_error',
+          'DeepSync HTTP ${error.response?.statusCode}',
+          detail: 'request: ${error.request?.uri}',
+          screen: 'DeepSyncScreen',
+        ));
+      },
+      onPageStarted: (url) {
+        unawaited(Analytics.track('deep_sync_page_started', {'url': url}));
+      },
+      onPageFinished: (url) {
+        unawaited(Analytics.track('deep_sync_page_finished', {'url': url}));
+        _engine.notifyPageFinished();
+        unawaited(
+            _controller.runJavaScript(PortalWebView.wideViewportMetaJs));
+        _autofillIfLogin();
+      },
+    );
+    PortalWebView.attachSslHandler(delegate, 'DeepSyncScreen');
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(DeepSyncScreen._desktopUa)
-      ..setNavigationDelegate(NavigationDelegate(
-        onPageFinished: (_) {
-          _engine.notifyPageFinished();
-          unawaited(
-              _controller.runJavaScript(PortalWebView.wideViewportMetaJs));
-          _autofillIfLogin();
-        },
-      ));
+      ..setNavigationDelegate(delegate);
     // Same desktop layout as SyncScreen — this screen drives the same portal.
     unawaited(PortalWebView.applyDesktopViewport(_controller));
     unawaited(_controller.loadRequest(Uri.parse(Portal.agentLoginUrl)));
@@ -143,7 +171,7 @@ class _DeepSyncScreenState extends State<DeepSyncScreen> {
       ),
       body: Stack(
         children: [
-          WebViewWidget(controller: _controller),
+          PortalWebView.buildWidget(_controller),
           if (_busy)
             Container(
               color: Colors.black.withValues(alpha: 0.5),

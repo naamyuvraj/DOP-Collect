@@ -15,6 +15,7 @@ import '../services/otp_service.dart';
 import '../services/subscription.dart';
 import '../services/supabase_config.dart';
 import '../services/cloud_sync.dart';
+import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/loading_overlay.dart';
 import '../widgets/push_button.dart';
@@ -60,10 +61,14 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   int _versionTaps = 0; // 7 taps reveals the debug tools
+  int? _patchNumber;
 
   @override
   void initState() {
     super.initState();
+    UpdateService().currentPatchNumber().then((n) {
+      if (mounted && n != null) setState(() => _patchNumber = n);
+    });
   }
 
   /// One line describing the book-wide daily rule as it stands.
@@ -219,10 +224,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             }, primary: true)
           else ...[
             _btn('Sync Collection (DOP Portal)', _sync, primary: true),
-            _btn(_cloudSyncing ? 'Syncing to Admin…' : 'Backup to Admin Dashboard',
-                () {
-              if (!_cloudSyncing) _cloudSync();
-            }),
+            _btn(_cloudSyncing ? 'Syncing with Cloud…' : 'Sync with Cloud (Backup & Restore)', _cloudSync),
             _btn('Deep Sync · last deposit', _deepSync),
             _btn('Get ASLAAS numbers', _getAslaas),
           ],
@@ -278,8 +280,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Center(
             child: GestureDetector(
               onTap: () => setState(() => _versionTaps++),
-              child: Text('Version ${SettingsScreen._version}',
-                  style: AppTheme.body(12, color: AppTheme.inkMuted)),
+              child: Text(
+                'Version ${SettingsScreen._version}${_patchNumber != null ? ' • Patch $_patchNumber' : ''}',
+                style: AppTheme.body(12, color: AppTheme.inkMuted),
+              ),
             ),
           ),
         ],
