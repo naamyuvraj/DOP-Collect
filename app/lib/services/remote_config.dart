@@ -143,7 +143,8 @@ class RemoteConfig {
 
   /// Require WhatsApp OTP phone verification during onboarding. Off (default) =>
   /// the phone step is optional. Flip on once the OTP flow is tested end-to-end.
-  static bool get otpRequired => _flag('otp_required', def: false);
+  // static bool get otpRequired => _flag('otp_required', def: false);
+  static bool get otpRequired => false; // TEMPORARY (urgency): commented out for direct dash
 
   /// Whether screenshots / screen recording are allowed inside the app.
   ///

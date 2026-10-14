@@ -498,7 +498,9 @@ class PortalSyncEngine {
         if (await _isSessionExpired()) {
           return NavResult(false, failure: NavFailure.sessionExpired, hops: clicks);
         }
-        if (idleRounds++ >= 3) return NavResult(false, hops: clicks);
+        if (deadline.difference(DateTime.now()) <= Duration.zero || idleRounds++ >= 5) {
+          return NavResult(false, hops: clicks);
+        }
         continue;
       }
 
@@ -928,8 +930,10 @@ class PortalSyncEngine {
           chunkIndex == 1 ? await _fetchFullListing(advertisedNow) : null;
       if (full != null) {
         final parsed = AgentListParser.parse(full);
+        final expectedChunkRows =
+            (advertisedNow > 500) ? 500 : advertisedNow;
         if (!parsed.isEmpty &&
-            (advertisedNow == 0 || parsed.rows >= advertisedNow)) {
+            (expectedChunkRows == 0 || parsed.rows >= expectedChunkRows)) {
           for (final r in parsed.accounts) {
             byAccount.putIfAbsent(r.accountNumber, () => r);
           }
@@ -937,13 +941,16 @@ class PortalSyncEngine {
           rejectedAccounts.addAll(parsed.rejectedAccounts);
           maturedRows.addAll(parsed.maturedRows);
           chunkDoneViaFullListing = true;
-          totalWalkedPages += total;
+          final chunkPages = (parsed.rows >= advertisedNow && total > 0)
+              ? total
+              : ((parsed.rows + 9) ~/ 10);
+          totalWalkedPages += chunkPages;
           onProgress?.call(
               totalWalkedPages, totalEstimatedPages, byAccount.length);
           _t('Chunk $chunkIndex: loaded ${parsed.accounts.length} accounts via full listing '
               '(total: ${byAccount.length}, portal advertised $advertisedNow)');
         } else {
-          _t('Chunk $chunkIndex: full listing parsed short (${parsed.rows} rows) — walking instead');
+          _t('Chunk $chunkIndex: full listing parsed short (${parsed.rows} rows, expected $expectedChunkRows) — walking instead');
         }
       }
 
@@ -1284,8 +1291,12 @@ class PortalSyncEngine {
         .map((m) => m.group(1))
         .toSet()
         .length;
-    if (expectRows > 0 && rows < expectRows) {
-      _t('full listing: only $rows rows, portal advertised $expectRows — '
+    // Finacle caps each query/preview at 500 records. For agents with > 500 accounts,
+    // the first batch contains up to 500 accounts, with remaining accounts loaded via
+    // Action.LOAD_ACCOUNTS.
+    final expectedBatchRows = (expectRows > 500) ? 500 : expectRows;
+    if (expectedBatchRows > 0 && rows < expectedBatchRows) {
+      _t('full listing: only $rows rows, expected $expectedBatchRows (of $expectRows advertised) — '
           'falling back to the page walk rather than trusting a short read');
       return null;
     }

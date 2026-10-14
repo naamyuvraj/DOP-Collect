@@ -22,8 +22,8 @@ import 'data/lot_repository.dart';
 import 'models/summaries.dart';
 import 'data/credentials.dart';
 import 'screens/onboarding_login.dart';
-import 'screens/verify_gate_screen.dart';
-import 'data/session.dart';
+// import 'screens/verify_gate_screen.dart'; // Temporarily commented out for direct dash
+// import 'data/session.dart';
 import 'services/analytics.dart';
 import 'services/otp_service.dart';
 import 'services/screen_security.dart';
@@ -161,8 +161,9 @@ Future<void> main() async {
   //
   // A browser tab counts as a device here, deliberately — it gets its own
   // session, exactly as a second handset would.
-  final needsVerify =
-      onboarded && RemoteConfig.otpRequired && !(await SessionStore.exists);
+  // final needsVerify =
+  //     onboarded && RemoteConfig.otpRequired && !(await SessionStore.exists);
+  const needsVerify = false; // TEMPORARY (urgency): direct dash, OTP login commented out
 
   runApp(DopCollectApp(
       repo: repo,
@@ -190,6 +191,9 @@ Future<void> _startupIdentity() async {
 /// Startup session heartbeat. Only acts when OTP is required AND the server says
 /// this device's existing session is no longer valid; otherwise it's a no-op.
 Future<void> _enforceSession() async {
+  // TEMPORARY (urgency): direct dash, session enforcement / OTP kick disabled
+  return;
+  /*
   try {
     if (!RemoteConfig.otpRequired) return;
     if (!await SessionStore.exists) return; // no session → gate already shown
@@ -203,7 +207,8 @@ Future<void> _enforceSession() async {
     } else {
       DopCollectApp.pendingNeedsVerify = true; // root not listening yet
     }
-  } catch (_) {/* never let this crash startup */}
+  } catch (_) {}
+  */
 }
 
 class DopCollectApp extends StatefulWidget {
@@ -246,6 +251,7 @@ class DopCollectApp extends StatefulWidget {
 class _DopCollectAppState extends State<DopCollectApp>
     with WidgetsBindingObserver {
   late bool _onboarded = widget.onboarded;
+  // ignore: unused_field
   late bool _needsVerify = widget.needsVerify;
 
   @override
@@ -317,6 +323,7 @@ class _DopCollectAppState extends State<DopCollectApp>
 
   /// Full sign-out from the verify gate: wipe credentials + session, drop to
   /// onboarding.
+  // ignore: unused_element
   Future<void> _fullLogout() async {
     await Credentials.clear();
     await OtpService.logout();
@@ -366,6 +373,8 @@ class _DopCollectAppState extends State<DopCollectApp>
               ? OnboardingLogin(
                   key: const ValueKey('onboarding'),
                   onDone: () => setState(() => _onboarded = true))
+              // TEMPORARY (urgency): OTP login / VerifyGateScreen commented out -> direct dash
+              /*
               : _needsVerify
                   ? VerifyGateScreen(
                       key: const ValueKey('verify-gate'),
@@ -382,6 +391,7 @@ class _DopCollectAppState extends State<DopCollectApp>
                       },
                       onLogout: _fullLogout,
                     )
+              */
                   // Access has ended. Gating the premium ACTIONS one by one
                   // leaves the rest of a paid app free, and every new screen is
                   // another place to forget — so the gate sits here, once,

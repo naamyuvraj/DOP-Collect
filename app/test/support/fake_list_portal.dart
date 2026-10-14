@@ -79,6 +79,7 @@ class FakeListPortal {
   /// When true, simulates background fetch of print preview in one single request.
   bool supportPrintPreview = false;
   String? previewHtml;
+  int? advertisedResults;
 
   /// Called after a click that navigates, so the test can release the engine's
   /// page-load completer.
@@ -154,6 +155,7 @@ class FakeListPortal {
         '<input type="submit" name="GOTO_PAGE" value="Go">'
         '<input type="submit" name="GOTO_NEXT" value="Next">'
         '<span>Page $current of $pages</span>'
+        '${advertisedResults != null ? '<span>Displaying 1 - 10 of  $advertisedResults results</span>' : ''}'
         '$moreControl'
         '</body></html>';
   }
