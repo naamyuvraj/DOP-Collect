@@ -21,7 +21,7 @@ import 'data/collection_repository.dart';
 import 'data/lot_repository.dart';
 import 'models/summaries.dart';
 import 'data/credentials.dart';
-import 'screens/onboarding_login.dart';
+// import 'screens/onboarding_login.dart';
 // import 'screens/verify_gate_screen.dart'; // Temporarily commented out for direct dash
 // import 'data/session.dart';
 import 'services/analytics.dart';
@@ -250,6 +250,7 @@ class DopCollectApp extends StatefulWidget {
 
 class _DopCollectAppState extends State<DopCollectApp>
     with WidgetsBindingObserver {
+  // ignore: unused_field
   late bool _onboarded = widget.onboarded;
   // ignore: unused_field
   late bool _needsVerify = widget.needsVerify;
@@ -369,39 +370,30 @@ class _DopCollectAppState extends State<DopCollectApp>
       ),
       home: RemoteConfig.updateRequired
           ? const ForceUpdateScreen()
+          // TEMPORARY (urgency): Login and OTP gates commented out -> direct dash
+          /*
           : !_onboarded
               ? OnboardingLogin(
                   key: const ValueKey('onboarding'),
                   onDone: () => setState(() => _onboarded = true))
-              // TEMPORARY (urgency): OTP login / VerifyGateScreen commented out -> direct dash
-              /*
-              : _needsVerify
-                  ? VerifyGateScreen(
-                      key: const ValueKey('verify-gate'),
-                      // Says what to DO, in one line. It used to name how
-                      // many phones the plan allows, which told him a rule he
-                      // cannot act on and does not need.
-                      reason: OtpService.signedOutRemotely
-                          ? 'Your account is open on another phone. Log out '
-                              'there, then verify here.'
-                          : null,
-                      onVerified: () {
-                        OtpService.signedOutRemotely = false;
-                        setState(() => _needsVerify = false);
-                      },
-                      onLogout: _fullLogout,
-                    )
-              */
-                  // Access has ended. Gating the premium ACTIONS one by one
-                  // leaves the rest of a paid app free, and every new screen is
-                  // another place to forget — so the gate sits here, once,
-                  // where nothing can route around it. Inert until payments are
-                  // switched on, and fail-open: an unknown or unreachable
-                  // status never blocks (see Subscription.blocked).
-                  : Subscription.blocked
-                      ? const PaywallScreen(
-                          key: ValueKey('paywall-gate'), hardGate: true)
-                      : MainShell(
+          : _needsVerify
+              ? VerifyGateScreen(
+                  key: const ValueKey('verify-gate'),
+                  reason: OtpService.signedOutRemotely
+                      ? 'Your account is open on another phone. Log out '
+                          'there, then verify here.'
+                      : null,
+                  onVerified: () {
+                    OtpService.signedOutRemotely = false;
+                    setState(() => _needsVerify = false);
+                  },
+                  onLogout: _fullLogout,
+                )
+          */
+          : Subscription.blocked
+              ? const PaywallScreen(
+                  key: ValueKey('paywall-gate'), hardGate: true)
+              : MainShell(
                           key: const ValueKey('shell'),
                           repo: widget.repo,
                           lots: widget.lots,
