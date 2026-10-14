@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DOP Collect — Privacy Policy</title>
+<title>DOP Collect — Privacy Policy | DEEE Solutions</title>
 <style>
   :root { color-scheme: light dark; }
   body { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px;
@@ -17,12 +17,12 @@
 </head>
 <body>
 <h1>DOP Collect — Privacy Policy</h1>
-<p class="muted">Last updated: 11 August 2026</p>
+<p class="muted">Last updated: 14 October 2026 · DEEE Solutions, Pune</p>
 
 <p>DOP Collect (“the app”) is a productivity tool for India Post MPKBY Recurring
-Deposit collection agents. It helps an agent organise their own collection lists,
+Deposit collection agents operated by DEEE Solutions (Porwal Road, Lohegaon, Pune 411047). It helps an agent organise their own collection lists,
 generate reports, and log in to the official India Post agent portal. This policy
-explains what the app stores, what it sends, and to whom.</p>
+explains what the app stores, what it sends, and to whom in accordance with the Digital Personal Data Protection Act, 2023 (DPDP Act).</p>
 
 <h2>1. Data storage & Encryption</h2>
 <p>Your customer book is stored in a local database on your device, <strong>encrypted at rest with AES-256 (SQLCipher)</strong>. To enable multi-device sync between your mobile app and desktop portal, your customer records are securely backed up to an isolated, encrypted cloud database accessible only through your authenticated session token via Row Level Security (RLS).</p>
@@ -33,53 +33,43 @@ explains what the app stores, what it sends, and to whom.</p>
 <h2>3. Data we collect</h2>
 <p>To run your account, secure it, and improve the app, we collect:</p>
 <ul>
-  <li><strong>Account &amp; identity:</strong> your name, India Post Agent ID, and your mobile number for device session verification.</li>
+  <li><strong>Account &amp; identity:</strong> your name, India Post Agent ID, and your mobile number for device session verification via WhatsApp OTP.</li>
   <li><strong>Device &amp; usage:</strong> a random device identifier, app version, post-office region/SOL code, and anonymous usage events (e.g. “sync completed”) for operational diagnostics.</li>
   <li><strong>Payments:</strong> if you subscribe, your plan and payment reference processed securely via Razorpay.</li>
 </ul>
 
-<h2>3. How we use it</h2>
+<h2>4. How we use it</h2>
 <ul>
   <li>To provide the app and your subscription entitlement.</li>
-  <li>To verify your phone number and limit each account to a small number of devices
-      (security).</li>
+  <li>To verify your phone number and limit each account to registered devices (security).</li>
   <li>To understand aggregate usage and fix problems.</li>
 </ul>
 <p>We do not sell your data or use it for advertising.</p>
 
-<h2>4. Service providers</h2>
-<p>We use trusted providers to run the service. They process data only to provide
-their function:</p>
+<h2>5. AI Assistant & Claude Integration (Anthropic)</h2>
+<p>The optional AI assistant is powered by Claude (Anthropic). When an agent asks questions in English or Hindi, our on-device sanitization engine redacts all customer names and account numbers before query dispatch. The AI model only receives an anonymized, schema-level mathematical question. No customer data is stored or used for model training.</p>
+
+<h2>6. Service providers</h2>
+<p>We use trusted providers to run the service. They process data only to provide their function:</p>
 <ul>
-  <li><strong>Supabase</strong> — secure backend (database and functions).</li>
+  <li><strong>Supabase</strong> — secure backend (database and functions with RLS).</li>
+  <li><strong>Anthropic (Claude)</strong> — AI reasoning on sanitized, anonymized queries.</li>
   <li><strong>Razorpay</strong> — payment processing (handles all card/UPI data).</li>
   <li><strong>MSG91 / WhatsApp</strong> — delivering your one-time verification code.</li>
-  <li><strong>Groq</strong> — powering the optional in-app assistant. If you keep the
-      assistant in “offline only” mode, nothing you type leaves your phone.</li>
 </ul>
 
-<h2>5. Security</h2>
+<h2>7. Security</h2>
 <p>Local data is encrypted at rest; all network traffic uses HTTPS. Verification
-codes and session tokens are stored as hashes or in the Keystore. Screenshots of
-sensitive screens are blocked.</p>
+codes and session tokens are stored as hashes or in the Keystore. Sensitive screens are blocked from screenshots.</p>
 
-<h2>6. Data retention &amp; your rights</h2>
-<p>We keep account and usage data while your account is active. You can request a copy
-or deletion of the data associated with your Agent ID at any time by contacting us
-(below); we will action it within 30 days. Uninstalling the app removes all
-on-device data.</p>
-
-<h2>7. Children</h2>
-<p>The app is intended for use by adult India Post agents and is not directed at
-children.</p>
-
-<h2>8. Changes</h2>
-<p>We may update this policy; the “last updated” date will change. Continued use after
-an update means you accept the revised policy.</p>
+<h2>8. Data retention &amp; your rights (DPDP Act 2023)</h2>
+<p>You can request an export or complete deletion of data associated with your Agent ID at any time by contacting us; we will action it within 30 days. Uninstalling the app removes all on-device data.</p>
 
 <h2>9. Contact</h2>
 <p>For any privacy request or question, contact:
-<br><strong>Email:</strong> <a href="mailto:support.dop.collect@gmail.com">support.dop.collect@gmail.com</a></p>
+<br><strong>DEEE Solutions</strong>
+<br>Porwal Road, Lohegaon, Pune, Maharashtra 411047
+<br><strong>Email:</strong> <a href="mailto:hello@deee.in">hello@deee.in</a> / <a href="mailto:yuvraj@deee.in">yuvraj@deee.in</a></p>
 
 </body>
 </html>

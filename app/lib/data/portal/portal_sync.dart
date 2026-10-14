@@ -1112,11 +1112,14 @@ class PortalSyncEngine {
       var listHtml = await currentPageHtml();
       var hasMore =
           await _hasMoreAccountsInDom() || PortalDom.hasMoreAccounts(listHtml);
-      // If we read exactly 500 (or a multiple of 500) and haven't seen the
+      // If we read a batch of 500 (or if initialAdvertised > seen) and haven't seen the
       // "No more Accounts to be fetched" marker, check the last page of this batch
       // where the "Click here to fetch more accounts" button is rendered.
+      final seenSoFar = byAccount.length + rejected + maturedRows.length;
       if (!hasMore &&
-          byAccount.length % 500 == 0 &&
+          (byAccount.length % 500 == 0 ||
+              seenSoFar % 500 == 0 ||
+              (initialAdvertised > 0 && seenSoFar < initialAdvertised)) &&
           !listHtml.toLowerCase().contains(PortalDom.noMoreAccountsMarker)) {
         final totalInBatch = totalPages(listHtml);
         if (totalInBatch > 1) {
