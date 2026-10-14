@@ -41,27 +41,31 @@ function LoginForm() {
     setBusy(true);
     setErr("");
     try {
+      // Direct Admin ID login (OTP step commented out)
+      const r = await post({ adminId });
+      /*
       const r = await post(
         step === "password" ? { adminId, phone } : { otp: code },
       );
+      */
       const j = await r.json().catch(() => ({}));
 
+      /*
       if (r.ok && j.step === "otp") {
         setStep("otp");
         setHint(j.hint || "");
         setCode("");
         return;
       }
+      */
       if (r.ok) {
         setRedirecting(true);
         return router.replace(next);
       }
 
       setErr(
-        j.error ||
-          (step === "password" ? "Wrong Admin ID." : "Wrong code."),
+        j.error || "Wrong Admin ID.",
       );
-      if (step === "otp") setCode("");
     } catch {
       setErr("No connection. Try again.");
     } finally {
@@ -69,8 +73,8 @@ function LoginForm() {
     }
   }
 
-  // Auto-submit on the fourth digit, the way the app's verify screen does —
-  // typing the last one and then hunting for a button is a step nobody wants.
+  // Auto-submit on the fourth digit (temporarily disabled while OTP is commented out)
+  /*
   const submitRef = useRef(submit);
   submitRef.current = submit;
   useEffect(() => {
@@ -91,6 +95,7 @@ function LoginForm() {
       setBusy(false);
     }
   }
+  */
 
   return (
     <div className="min-h-screen grid place-items-center px-6">
@@ -118,12 +123,12 @@ function LoginForm() {
         <input
           className="input"
           type="password"
-          autoFocus={step === "password"}
-          disabled={step === "otp"}
+          autoFocus
           placeholder="Admin ID"
           value={adminId}
           onChange={(e) => setAdminId(e.target.value)}
         />
+        {/* TEMPORARY: Phone and WhatsApp OTP second factor commented out
         <input
           className="input font-mono"
           type="tel"
@@ -141,11 +146,6 @@ function LoginForm() {
             <p className="text-muted text-xs">
               Code sent on WhatsApp to {hint || "your number"}.
             </p>
-            {/* Four boxes, but ONE real input laid over them.
-                Four separate inputs mean focus juggling on every keystroke and
-                they break paste and WhatsApp autofill — the browser fills the
-                first box with all four digits and gives up. A single input keeps
-                autocomplete="one-time-code" working; the boxes are just paint. */}
             <div className="relative">
               <div className="flex gap-2 justify-center">
                 {[0, 1, 2, 3].map((i) => (
@@ -171,30 +171,25 @@ function LoginForm() {
             </div>
           </>
         )}
+        */}
 
         {err && <div className="text-red text-sm font-semibold">{err}</div>}
 
-        {/* Step 1 sends a code, it does not sign you in — the button says so.
-            Promising "Sign in" and then asking for a code reads as a failure. */}
         <button
           className="btn"
-          disabled={
-            busy ||
-            (step === "password" ? !adminId || phone.length !== 10 : code.length < 4)
-          }
+          disabled={busy || !adminId}
         >
           {busy ? (
             <span className="inline-flex items-center gap-2.5">
               <Cubes className="!w-4 !h-4 !gap-[2px]" />
-              {step === "otp" ? "Checking" : "Sending"}
+              Signing in...
             </span>
-          ) : step === "otp" ? (
-            "Login"
           ) : (
-            "Send OTP"
+            "Sign in"
           )}
         </button>
 
+        {/*
         {step === "otp" && (
           <button
             type="button"
@@ -205,6 +200,7 @@ function LoginForm() {
             Send another code
           </button>
         )}
+        */}
       </form>
       )}
     </div>

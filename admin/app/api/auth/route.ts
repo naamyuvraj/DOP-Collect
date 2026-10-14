@@ -79,9 +79,8 @@ export async function POST(req: NextRequest) {
   const otp = String(body.otp ?? "").replace(/\D/g, "");
   const resend = body.resend === true;
 
-  // --- Step 2: the WhatsApp code ------------------------------------------
-  // Authorised by the PENDING cookie, not by the password again. Anything
-  // reaching here has already passed step 1 within the last 10 minutes.
+  // --- Step 2: the WhatsApp code (TEMPORARILY COMMENTED OUT FOR DIRECT ADMIN LOGIN) ---
+  /*
   if (otp || resend) {
     if (!verifyPending(req.cookies.get(PENDING_COOKIE)?.value)) {
       return NextResponse.json({ ok: false, error: "Start again." }, { status: 401 });
@@ -98,21 +97,20 @@ export async function POST(req: NextRequest) {
     }
     return grantSession(token);
   }
+  */
 
-  // --- Step 1: Admin ID + phone -------------------------------------------
-  // The ID is checked FIRST and on its own. Checking the phone before it, or
-  // reporting both together, would tell someone who failed the ID whether they
-  // at least had the right number.
+  // --- Step 1: Admin ID ---------------------------------------------------
+  // The ID is checked FIRST and on its own.
   if (!adminIdMatches(String(body.adminId ?? ""))) {
-    // Which VARIABLE is in play, never its value. Vercel binds env vars at
-    // deploy time, so an ADMIN_ID added after the last build is invisible to the
-    // running one and the fallback is silently still in use — which looks
-    // exactly like typing the wrong thing. This line is the difference between
-    // "wrong Admin ID" and knowing why.
+    // Which VARIABLE is in play, never its value.
     console.warn(`admin login refused — comparing against ${adminIdSource()}`);
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 
+  // TEMPORARY: Admin OTP second factor commented out -> direct login with Admin ID
+  return grantSession(token);
+
+  /*
   // Second factor not set up yet — the ID alone signs in, exactly as the
   // password used to. Shipping this must not lock the operator out in the window
   // before ADMIN_PHONE / ADMIN_OTP_SECRET exist.
@@ -150,6 +148,7 @@ export async function POST(req: NextRequest) {
   });
   res.cookies.set(PENDING_COOKIE, pending, { ...COOKIE_BASE, maxAge: 600 });
   return res;
+  */
 }
 
 /** 429 for "too soon / too many", 502 for anything the provider or config broke. */

@@ -1,11 +1,19 @@
 "use client";
 import { useEffect, useState } from "react";
 import PageHead from "@/components/PageHead";
-import { Card, Toggle } from "@/components/ui";
+import { Card, Pill, Toggle } from "@/components/ui";
 import { peekCached, isFresh, setCached } from "@/lib/clientCache";
 
 type Cfg = Record<string, any>;
 
+const FLAG_DEFAULTS: Record<string, boolean> = {
+  assistant_cloud: true,
+  analytics_default: true,
+  portal_submit: true,
+  payments_enabled: false,
+  otp_required: false,
+  allow_screenshots: true,
+};
 
 export default function Config() {
   const [cfg, setCfg] = useState<Cfg>(() => peekCached<Cfg>("config") || {});
@@ -33,13 +41,38 @@ export default function Config() {
 
   const announcement = cfg.announcement || { text: "", enabled: false };
   const forceUpdate = cfg.force_update || { version: "", message: "", enabled: false };
+  const otpOn = cfg.otp_required === true;
 
   return (
     <>
       <PageHead
-        title="App Config"
-        subtitle="Remote controls read by every install (no app update needed)"
+        title="Settings & App Config"
+        subtitle="Remote controls and settings read by every install (no app update needed)"
       />
+
+      {/* Dedicated Mobile OTP Control Card */}
+      <Card title="Mobile App OTP Verification Settings" className="mb-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 py-1">
+          <div className="pr-4 max-w-2xl">
+            <div className="flex items-center gap-3 mb-2">
+              <span className="font-semibold text-base">Require Mobile App OTP Login</span>
+              <Pill tone={otpOn ? "a" : "g"}>
+                {otpOn ? "OTP Verification Enforced (ON)" : "Direct Dashboard Active (OFF)"}
+              </Pill>
+            </div>
+            <p className="text-muted text-xs leading-relaxed">
+              <strong>OFF:</strong> Mobile app users skip phone OTP verification completely and open directly to the dashboard (direct dash). No WhatsApp OTP messages are sent.<br />
+              <strong>ON:</strong> Enforces WhatsApp phone OTP verification before mobile agents can access the app dashboard.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <Toggle
+              on={otpOn}
+              onChange={(v) => save("otp_required", v)}
+            />
+          </div>
+        </div>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Feature flags">
@@ -48,8 +81,8 @@ export default function Config() {
             ["analytics_default", "Analytics default on", "New installs report anonymous usage unless the user opts out."],
             ["portal_submit", "Portal auto-submit", "Kill switch for making/paying lists on the DOP portal. Off = the “Submit on Portal” buttons are hidden on every install."],
             ["payments_enabled", "Subscriptions / paywall", "Master switch. On = agents whose plan expired are gated to the paywall. Off = everyone has full access (default)."],
-            ["otp_required", "Phone verification", "Require phone verification at onboarding (1 phone ↔ 1 agent, max 2 devices). Off = no verification (default). Only turn on AFTER the app build with verification is live on phones."],
-            ["allow_screenshots", "Allow screenshots", "On = agents can screenshot and screen-record the app (default), which is what makes “send me a picture of it” work. Off = Android blocks capture, casting and the recents thumbnail on every install. The portal login screen is always blocked either way. Applies on the app’s next launch."],
+            ["otp_required", "Phone verification", "Require phone verification at onboarding (1 phone ↔ 1 agent, max 2 devices). Off = no verification (direct dash)."],
+            ["allow_screenshots", "Allow screenshots", "On = agents can screenshot and screen-record the app (default). Off = Android blocks capture, casting and the recents thumbnail on every install."],
           ].map(([key, label, help]) => (
             <div key={key} className="flex items-center justify-between py-3 border-t border-line first:border-0">
               <div className="pr-4">
@@ -57,7 +90,7 @@ export default function Config() {
                 <div className="text-muted text-xs">{help}</div>
               </div>
               <Toggle
-                on={cfg[key] !== false}
+                on={cfg[key] !== undefined ? Boolean(cfg[key]) : (FLAG_DEFAULTS[key] ?? false)}
                 onChange={(v) => save(key, v)}
               />
             </div>

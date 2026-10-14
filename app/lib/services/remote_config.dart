@@ -141,10 +141,9 @@ class RemoteConfig {
   /// reveals the UI, not what authorises the purchase.
   static bool get selfServeBilling => _flag('self_serve_billing', def: false);
 
-  /// Require WhatsApp OTP phone verification during onboarding. Off (default) =>
-  /// the phone step is optional. Flip on once the OTP flow is tested end-to-end.
-  // static bool get otpRequired => _flag('otp_required', def: false);
-  static bool get otpRequired => false; // TEMPORARY (urgency): commented out for direct dash
+  /// Require WhatsApp OTP phone verification during onboarding. Controlled via
+  /// the Admin Dashboard Settings ("Require Mobile App OTP Login"). Default is false.
+  static bool get otpRequired => _flag('otp_required', def: false);
 
   /// Whether screenshots / screen recording are allowed inside the app.
   ///
