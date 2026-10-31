@@ -50,7 +50,7 @@ export default function Config() {
         subtitle="Remote controls and settings read by every install (no app update needed)"
       />
 
-      {/* Dedicated Mobile OTP Control Card */}
+      {/* Dedicated Mobile OTP Control Card (commented out for now)
       <Card title="Mobile App OTP Verification Settings" className="mb-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 py-1">
           <div className="pr-4 max-w-2xl">
@@ -73,6 +73,7 @@ export default function Config() {
           </div>
         </div>
       </Card>
+      */}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Feature flags">
@@ -81,7 +82,7 @@ export default function Config() {
             ["analytics_default", "Analytics default on", "New installs report anonymous usage unless the user opts out."],
             ["portal_submit", "Portal auto-submit", "Kill switch for making/paying lists on the DOP portal. Off = the “Submit on Portal” buttons are hidden on every install."],
             ["payments_enabled", "Subscriptions / paywall", "Master switch. On = agents whose plan expired are gated to the paywall. Off = everyone has full access (default)."],
-            ["otp_required", "Phone verification", "Require phone verification at onboarding (1 phone ↔ 1 agent, max 2 devices). Off = no verification (direct dash)."],
+            // ["otp_required", "Phone verification", "Require phone verification at onboarding (1 phone ↔ 1 agent, max 2 devices). Off = no verification (direct dash)."],
             ["allow_screenshots", "Allow screenshots", "On = agents can screenshot and screen-record the app (default). Off = Android blocks capture, casting and the recents thumbnail on every install."],
           ].map(([key, label, help]) => (
             <div key={key} className="flex items-center justify-between py-3 border-t border-line first:border-0">
