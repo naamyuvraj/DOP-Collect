@@ -117,6 +117,36 @@ void main() {
           reason: 'a Next click here means the fast path missed');
     });
 
+    test('a refused Save unticks its accounts so the next list can save',
+        () async {
+      // Live batch, 23 Nov: one account with no ASLAAS number made the portal
+      // refuse Save. Its ticks stayed on (they live server-side for the
+      // session), so all 20 lists of the batch were refused for that account.
+      final p = FakeListPortal(pages: 10);
+      final bad = p.accountsOn(3)[2];
+      p.aslaasMissing.add(bad);
+      final list1 = {bad, p.accountsOn(6)[0]};
+
+      final r1 = await syncThenPrepare(p, list1.toList());
+      expect(r1.saved, isFalse);
+      expect(r1.error, contains('ASLAAS Number is not updated'));
+      expect(r1.error, contains(bad));
+      expect(portal.selected, isEmpty,
+          reason: 'the refused list must leave nothing ticked behind');
+
+      portal.saved = false;
+      final list2 = {p.accountsOn(8)[4]};
+      final r2 = await engine.prepareList(
+        accountNumbers: list2,
+        mode: 'C',
+        serialByAccount: {list2.first: 75},
+        pageTimeout: fast,
+      );
+      expect(r2.error, isNull);
+      expect(r2.saved, isTrue);
+      expect(portal.selected, list2.toList());
+    });
+
     test('a stale index costs a handful of jumps, not the whole walk', () async {
       // Six accounts opened since the last sync, all near the front — every
       // account after them has moved most of a page. The old fallback was the

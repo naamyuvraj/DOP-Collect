@@ -711,7 +711,7 @@ class PortalSyncEngine {
   /// refused it — and Finacle always says why, in a message block we were
   /// throwing away. Without this the walk can only report "it didn't work",
   /// which is exactly the dead end this file's history is full of.
-  Future<void> _traceMessages(String why) async {
+  Future<List<String>> _traceMessages(String why) async {
     const js = r'''
       (function(){
         function t(el){
@@ -741,8 +741,11 @@ class PortalSyncEngine {
     try {
       final raw = _unwrap(await controller.runJavaScriptReturningResult(js));
       _t('PORTAL SAYS ($why): $raw');
+      final msgs = (jsonDecode(raw) as Map)['messages'];
+      return msgs is List ? msgs.map((m) => '$m').toList() : const [];
     } catch (e) {
       _t('PORTAL SAYS ($why): could not read — $e');
+      return const [];
     }
   }
 
@@ -1910,10 +1913,12 @@ class PortalSyncEngine {
 
   /// Tick the checkboxes on the current page whose account number is in
   /// [targets]. Returns the account numbers matched on this page.
-  Future<List<String>> _selectMatchingOnPage(Set<String> targets) async {
+  Future<List<String>> _selectMatchingOnPage(Set<String> targets,
+      {bool tick = true}) async {
     final js = '''
       (function(){
         var targets = ${jsonEncode(targets.toList())};
+        var tick = $tick;
         var out=[];
         var anchors=document.querySelectorAll(
           '[id^="HREF_CustomAgentRDAccountFG.ACCOUNT_NUMBER_ALL_ARRAY"]');
@@ -1924,7 +1929,7 @@ class PortalSyncEngine {
           if(!m) continue;
           var cb=document.querySelector(
             'input[name="CustomAgentRDAccountFG.SELECT_INDEX_ARRAY['+m[1]+']"]');
-          if(cb){ if(!cb.checked){ cb.click(); } out.push(num); }
+          if(cb){ if(cb.checked!==tick){ cb.click(); } out.push(num); }
         }
         return JSON.stringify(out);
       })();
@@ -1946,6 +1951,7 @@ class PortalSyncEngine {
   /// still said true, so `enterInstallments()` ran against the wrong page and
   /// every list in a batch failed with "Not on the installment screen".
   Future<bool> saveSelection(Duration timeout) async {
+    lastSaveRefusal = null;
     _pageLoad = Completer<void>();
     final clicked = _unwrap(await controller.runJavaScriptReturningResult('''
       (function(){
@@ -1989,8 +1995,60 @@ class PortalSyncEngine {
     final screen = await currentScreen();
     _t('saveSelection: FAILED — portal is on ${screen.name}, '
         'not on the installment screen');
-    await _traceMessages('saveSelection failed');
+    final msgs = await _traceMessages('saveSelection failed');
+    if (msgs.isNotEmpty) lastSaveRefusal = msgs.join(' ');
     return false;
+  }
+
+  /// What the portal said when it refused the last Save (e.g. "ASLAAS Number is
+  /// not updated for RD Account number …", "You can save maximum 50 records."),
+  /// or null when it said nothing / Save went through.
+  String? lastSaveRefusal;
+
+  /// Untick [accounts] on the listing — the undo of a refused Save.
+  ///
+  /// Ticks persist server-side for the whole session. A list whose Save the
+  /// portal refuses leaves its accounts ticked, so every later list's Save
+  /// carries them too and is refused for the same reason — one account with a
+  /// missing ASLAAS number sank all 20 lists of a batch, and the leftovers piled
+  /// up until the portal answered "You can save maximum 50 records.".
+  /// Best-effort: jumps by serial, then sweeps the listing for the rest.
+  Future<void> _untickAccounts(
+    Set<String> accounts,
+    Map<String, int>? serialByAccount,
+    Duration timeout,
+  ) async {
+    if (accounts.isEmpty) return;
+    if (!await _onListPage() && !await navigateToAccountList()) {
+      _t('untick: could not reopen the account list');
+      return;
+    }
+    final total = totalPages(await currentPageHtml());
+    final left = {...accounts};
+    if (serialByAccount != null) {
+      final perPage = await _rowsPerPage();
+      final byPage = <int, Set<String>>{};
+      for (final a in left) {
+        final s = serialByAccount[a] ?? 0;
+        if (s <= 0) continue;
+        byPage
+            .putIfAbsent(((s - 1) ~/ perPage + 1).clamp(1, total), () => {})
+            .add(a);
+      }
+      for (final page in byPage.keys.toList()..sort()) {
+        if (!await _gotoPage(page, timeout)) break;
+        left.removeAll(await _selectMatchingOnPage(byPage[page]!, tick: false));
+      }
+    }
+    if (left.isNotEmpty && await _gotoPage(1, timeout)) {
+      for (var page = 1; page <= total && left.isNotEmpty; page++) {
+        left.removeAll(await _selectMatchingOnPage(left, tick: false));
+        if (left.isEmpty || page == total) break;
+        if (await _clickNextAndWait(timeout) != PageAdvance.moved) break;
+      }
+    }
+    _t('untick: cleared ${accounts.length - left.length}/${accounts.length}'
+        '${left.isEmpty ? '' : ' — still ticked: ${left.join(',')}'}');
   }
 
   /// Tick the lot's accounts across the portal pages (mode set on each page so
@@ -2107,10 +2165,18 @@ class PortalSyncEngine {
 
     await selectPayMode(mode);
     final saved = await saveSelection(pageTimeout);
+    if (saved) return ListPrepResult(found, accountNumbers.length, saved: true);
+
+    final refusal = lastSaveRefusal;
+    // Undo this list's ticks — plus any account the portal names (a leftover
+    // from earlier in the session) — so the next list starts clean.
+    final named = refusal == null
+        ? const <String>{}
+        : RegExp(r'\d{10,}').allMatches(refusal).map((m) => m[0]!).toSet();
+    await _untickAccounts({...found, ...named}, serialByAccount, pageTimeout);
     return ListPrepResult(found, accountNumbers.length,
-        saved: saved,
-        error: saved
-            ? null
+        error: refusal != null
+            ? 'Portal refused Save: $refusal'
             : (found.isEmpty
                 ? 'No accounts could be selected on the portal.'
                 : 'Could not open installment screen after Save on the portal.'));

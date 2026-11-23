@@ -56,6 +56,13 @@ class FakeListPortal {
 
   bool saved = false;
 
+  /// Accounts whose ASLAAS number the portal says is missing. A Save carrying
+  /// any of them is refused: the listing reloads with the portal's message.
+  final Set<String> aslaasMissing = <String>{};
+
+  /// The message block on the page after a refused Save.
+  String? refusal;
+
   /// Non-null while the portal is showing an account's detail page.
   String? openDetail;
 
@@ -196,7 +203,13 @@ class FakeListPortal {
           : (jsonDecode(raw.group(1)!) as List).cast<String>();
       final here = accountsOn(current).toSet();
       final hit = targets.where(here.contains).toList();
-      selected.addAll(hit);
+      if (js.contains('var tick = false')) {
+        selected.removeWhere(hit.contains);
+      } else {
+        for (final a in hit) {
+          if (!selected.contains(a)) selected.add(a);
+        }
+      }
       return jsonEncode(jsonEncode(hit));
     }
     // Which accounts this page is showing — what the binary-search probe reads
@@ -220,8 +233,21 @@ class FakeListPortal {
       return jsonEncode(saved ? selected.length.toString() : '0');
     }
     if (js.contains('PAY_MODE_SELECTED_FOR_TRN')) return jsonEncode('true');
+    // _traceMessages: what the portal is saying on this page.
+    if (js.contains('MessageDisplay_TABLE')) {
+      return jsonEncode(jsonEncode({
+        'title': 'Deposit Accounts',
+        'messages': [if (refusal != null) refusal],
+      }));
+    }
     if (js.contains('SAVE_ACCOUNTS')) {
-      saved = true;
+      final bad = selected.where(aslaasMissing.contains).toList();
+      refusal = bad.isEmpty
+          ? null
+          : 'ASLAAS Number is not updated for RD Account number '
+              '${bad.join(',')}. Please update using Update ASLAAS Number '
+              'functionality.';
+      saved = bad.isEmpty;
       onNavigated?.call();
       return jsonEncode('true');
     }
