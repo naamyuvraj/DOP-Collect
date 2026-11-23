@@ -1511,10 +1511,21 @@ class _SyncScreenState extends State<SyncScreen> {
       if (!mounted) return;
       if (!prep.saved) {
         skipped++;
+        final reason = prep.error ?? 'could not select and save the accounts';
         failures.add((
           label: label,
-          reason: prep.error ?? 'could not select and save the accounts',
+          reason: reason,
           paymentUnknown: false,
+        ));
+        _t('batch: $label SKIPPED (prepare) — $reason '
+            '· selected ${prep.selected.length}/${accounts.length}');
+        final onScreen = await _portalScreenName();
+        unawaited(Analytics.error(
+          'portal_batch',
+          'Batch $label: Save failed — $reason (portal on $onScreen)',
+          detail: 'selected ${prep.selected.length}/${accounts.length}\n'
+              '${_traceTail()}',
+          screen: 'SyncScreen',
         ));
         await _engine.navigateToAccountList();
         continue;
@@ -1539,10 +1550,20 @@ class _SyncScreenState extends State<SyncScreen> {
       setState(() => _busy = false);
       if (!fill.ok) {
         skipped++;
+        final reason = fill.error ?? 'could not key the installments';
         failures.add((
           label: label,
-          reason: fill.error ?? 'could not key the installments',
+          reason: reason,
           paymentUnknown: false,
+        ));
+        _t('batch: $label SKIPPED (installments) — $reason '
+            '· keyed ${fill.saved}/${fill.total}');
+        final onScreen = await _portalScreenName();
+        unawaited(Analytics.error(
+          'portal_batch',
+          'Batch $label: keying failed — $reason (portal on $onScreen)',
+          detail: 'keyed ${fill.saved}/${fill.total}\n${_traceTail()}',
+          screen: 'SyncScreen',
         ));
         await _engine.navigateToAccountList();
         continue;
@@ -1834,6 +1855,25 @@ class _SyncScreenState extends State<SyncScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Admin-only diagnostics for a skipped batch list: which screen the portal
+  /// is actually showing. Best-effort — never blocks the batch.
+  Future<String> _portalScreenName() async {
+    try {
+      return (await _engine.currentScreen()).name;
+    } catch (_) {
+      return 'unknown';
+    }
+  }
+
+  /// The most recent trace lines, newest last, kept under the 1200-char clip
+  /// Analytics.error applies (it clips from the end, so trim the oldest here).
+  static String _traceTail([int lines = 10, int maxChars = 1100]) {
+    final log = PortalSyncEngine.log;
+    var out = log.skip(log.length > lines ? log.length - lines : 0).join('\n');
+    if (out.length > maxChars) out = '…${out.substring(out.length - maxChars)}';
+    return out;
   }
 
   /// Store each account's OWN ASLAAS number, read off the installment screen

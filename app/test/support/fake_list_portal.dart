@@ -212,6 +212,13 @@ class FakeListPortal {
       return jsonEncode(
           blankPages.contains(current) ? '0' : perPage.toString());
     }
+    // After Save the real portal lands on the installment screen, one radio
+    // per selected account — what saveSelection() now verifies. With nothing
+    // ticked the portal reloads the listing instead, so no rows.
+    if (js.contains('CustomAgentRDAccountFG.SELECTED_INDEX') &&
+        js.contains('length')) {
+      return jsonEncode(saved ? selected.length.toString() : '0');
+    }
     if (js.contains('PAY_MODE_SELECTED_FOR_TRN')) return jsonEncode('true');
     if (js.contains('SAVE_ACCOUNTS')) {
       saved = true;

@@ -1938,6 +1938,13 @@ class PortalSyncEngine {
   }
 
   /// Click the portal's Save (Action.SAVE_ACCOUNTS) and wait for the reload.
+  ///
+  /// Returns true ONLY when the portal actually moved to the installment
+  /// screen. The old code returned true as soon as Save was clicked and a page
+  /// loaded — without checking WHAT loaded. If the portal reloaded the listing
+  /// (e.g. no accounts were ticked, or a validation error) `saveSelection()`
+  /// still said true, so `enterInstallments()` ran against the wrong page and
+  /// every list in a batch failed with "Not on the installment screen".
   Future<bool> saveSelection(Duration timeout) async {
     _pageLoad = Completer<void>();
     final clicked = _unwrap(await controller.runJavaScriptReturningResult('''
@@ -1950,11 +1957,40 @@ class PortalSyncEngine {
     '''));
     if (!clicked.contains('true')) {
       _pageLoad = null;
+      _t('saveSelection: Save button not found or disabled');
       return false;
     }
+    _t('saveSelection: clicked Save, waiting for page load…');
     await _awaitLoad(timeout);
     await _settle();
-    return true;
+
+    // Verify we actually landed on the installment screen. The portal can
+    // reload the listing page (zero accounts ticked, validation error, stale
+    // token) and that reload DOES fire onPageFinished — so _awaitLoad returns
+    // and the old code reported success.
+    if (await onInstallmentScreen()) {
+      _t('saveSelection: confirmed on installment screen ✓');
+      return true;
+    }
+
+    // Not on the installment screen. Give the portal one more chance — Finacle
+    // sometimes needs a moment after the page-finish event before the DOM is
+    // fully rendered (deferred scripts that build the form).
+    _t('saveSelection: NOT on installment screen after first check, '
+        'waiting 3s and retrying…');
+    await Future<void>.delayed(const Duration(seconds: 3));
+    await _settle();
+    if (await onInstallmentScreen()) {
+      _t('saveSelection: confirmed on installment screen (after retry) ✓');
+      return true;
+    }
+
+    // Still not there. Log what the portal is actually showing.
+    final screen = await currentScreen();
+    _t('saveSelection: FAILED — portal is on ${screen.name}, '
+        'not on the installment screen');
+    await _traceMessages('saveSelection failed');
+    return false;
   }
 
   /// Tick the lot's accounts across the portal pages (mode set on each page so
@@ -2073,7 +2109,11 @@ class PortalSyncEngine {
     final saved = await saveSelection(pageTimeout);
     return ListPrepResult(found, accountNumbers.length,
         saved: saved,
-        error: saved ? null : 'Could not click Save on the portal.');
+        error: saved
+            ? null
+            : (found.isEmpty
+                ? 'No accounts could be selected on the portal.'
+                : 'Could not open installment screen after Save on the portal.'));
   }
 
   /// Find [targets] by halving the listing rather than walking it.
@@ -2462,6 +2502,10 @@ class PortalSyncEngine {
     Duration timeout = const Duration(seconds: 60),
   }) async {
     if (!await onInstallmentScreen()) {
+      final screen = await currentScreen();
+      _t('enterInstallments: NOT on installment screen — '
+          'portal shows ${screen.name}');
+      await _traceMessages('enterInstallments: wrong screen');
       return const InstallmentFillResult(0, 0,
           error: 'Not on the installment screen — run Prepare + Save first.');
     }
