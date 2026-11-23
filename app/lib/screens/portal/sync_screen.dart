@@ -112,6 +112,15 @@ class SyncScreen extends StatefulWidget {
 }
 
 class _SyncScreenState extends State<SyncScreen> {
+  // Portal runs, speech results and route pops all call back after an await.
+  // If the screen was closed meanwhile, a bare setState crashes the app
+  // ("Null check operator used on a null value" in State.setState — seen in
+  // the field). A closed screen has nothing to repaint, so drop the update.
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   late final WebViewController _controller;
   late final PortalSyncEngine _engine;
   final CaptchaSolver _captcha = CaptchaSolver();
@@ -2084,6 +2093,21 @@ class _SyncScreenState extends State<SyncScreen> {
     final expected = _installmentsFor(lot).keys.toSet();
     final onScreen = await _engine.installmentScreenAccounts();
     if (onScreen.length != expected.length || !onScreen.containsAll(expected)) {
+      // Extra rows are almost always leftovers saved by an earlier list that
+      // was skipped after Save. Pay All would pay them too, which is why this
+      // blocks — name them for the admin dashboard so the cause is visible.
+      final extra = onScreen.difference(expected);
+      final missing = expected.difference(onScreen);
+      _t('audit: mismatch — extra on portal: ${extra.join(',')} · '
+          'missing from portal: ${missing.join(',')}');
+      unawaited(Analytics.error(
+        'portal_batch',
+        'Audit blocked payment: portal accounts don\'t match the list',
+        detail: 'extra on portal (${extra.length}): ${extra.join(',')}\n'
+            'missing from portal (${missing.length}): ${missing.join(',')}\n'
+            '${_traceTail()}',
+        screen: 'SyncScreen',
+      ));
       return 'the portal\'s accounts don\'t match this list';
     }
     return null;

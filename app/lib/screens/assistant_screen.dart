@@ -49,6 +49,15 @@ class AssistantScreen extends StatefulWidget {
 }
 
 class _AssistantScreenState extends State<AssistantScreen> {
+  // Portal runs, speech results and route pops all call back after an await.
+  // If the screen was closed meanwhile, a bare setState crashes the app
+  // ("Null check operator used on a null value" in State.setState — seen in
+  // the field). A closed screen has nothing to repaint, so drop the update.
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   late final AssistantService _svc = AssistantService(
     AppDatabase.instance,
     actions: (widget.repo != null && widget.collections != null)

@@ -43,6 +43,15 @@ class HomeDashboard extends StatefulWidget {
 }
 
 class _HomeDashboardState extends State<HomeDashboard> {
+  // Portal runs, speech results and route pops all call back after an await.
+  // If the screen was closed meanwhile, a bare setState crashes the app
+  // ("Null check operator used on a null value" in State.setState — seen in
+  // the field). A closed screen has nothing to repaint, so drop the update.
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   Future<List<RdAccount>>? _future;
   String _name = '';
   Uint8List? _photoBytes; // decoded once, not on every frame (P4)

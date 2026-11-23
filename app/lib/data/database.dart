@@ -547,6 +547,18 @@ class AppDatabase {
         await prefs.setBool(_kResync, true);
         return _openAt(path, key, true);
       }
+      // The flag says plaintext but the plain open failed. Seen in the field as
+      // DatabaseException(null) at startup on every launch: the file IS
+      // encrypted and the flag is stale (prefs wiped/restored without the DB,
+      // or an in-place encryption that finished after the flag was written).
+      // Try the key before giving up; if it opens, the flag was the only lie.
+      if (!encrypted && await File(path).exists()) {
+        try {
+          final db = await _openAt(path, key, true);
+          await prefs.setBool(_kEncrypted, true);
+          return db;
+        } catch (_) {/* not that either — surface the original failure */}
+      }
       rethrow;
     }
   }
