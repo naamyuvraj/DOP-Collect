@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:sqflite_sqlcipher/sqflite.dart';
 
 import '../models/rd_account.dart';
+import 'app_settings.dart';
 import '../services/cloud_sync.dart';
 import 'database.dart';
 import 'sync_ids.dart';
@@ -34,6 +35,16 @@ DateTime maturedFrom(DateTime now) {
   final lastDay = DateTime(y, m + 1, 0).day; // day 0 of next month = this one's
   return DateTime(y, m, now.day > lastDay ? lastDay : now.day);
 }
+
+/// Where the Maturity list starts: the last finished sync.
+///
+/// A finished account belongs there only while the portal still lists it.
+/// Every finished sync re-stamps those rows ([AccountRepository.recordMatured]),
+/// after it has stamped the last-sync time — so anything stamped since then is
+/// on the portal now, and an account that has left it drops off at the next
+/// sync instead of lingering for a month.
+Future<DateTime> maturedListFrom() async =>
+    DateTime.fromMillisecondsSinceEpoch(await AppSettings.lastSyncMs());
 
 /// What a merge actually did to the book.
 ///
@@ -116,8 +127,9 @@ abstract class AccountRepository {
   static int closureCeiling(int liveBefore) =>
       math.max(10, (liveBefore * 0.05).ceil());
 
-  /// Accounts closed on or after [from], newest closure first. Backs the
-  /// Settings → Matured Accounts list; see [maturedFrom] for the window.
+  /// Closed accounts the portal listed as finished at or after [from] (see
+  /// [maturedListFrom]), newest closure first. Accounts closed because they
+  /// simply vanished from the portal are not included.
   Future<List<RdAccount>> maturedSince(DateTime from);
 
   /// Record accounts the portal still lists but with no next installment due —
@@ -381,8 +393,11 @@ class SqfliteAccountRepository implements AccountRepository {
     final db = await _db.database;
     final rows = await db.query(
       'accounts',
-      where: 'closed_at IS NOT NULL AND closed_at >= ?',
-      whereArgs: [from.toIso8601String()],
+      // `recordMatured` re-stamps `updated_at` on every sync that still sees
+      // the account listed as finished. One that has left the portal is never
+      // stamped again, so it falls out at the next sync.
+      where: 'closed_at IS NOT NULL AND updated_at >= ?',
+      whereArgs: [from.toUtc().toIso8601String()],
       orderBy: 'closed_at DESC',
     );
     return rows.map(RdAccount.fromMap).toList();
@@ -655,9 +670,15 @@ class MemoryAccountRepository implements AccountRepository {
     return MergeReport(closed: closed);
   }
 
+  /// When the portal last listed each finished account (SQLite: `updated_at`).
+  final _maturedSeen = <String, DateTime>{};
+
   @override
   Future<List<RdAccount>> maturedSince(DateTime from) async => [
-        ..._items.where((a) => a.isClosed && !a.closedAt!.isBefore(from))
+        ..._items.where((a) =>
+            a.isClosed &&
+            _maturedSeen[a.accountNumber] != null &&
+            !_maturedSeen[a.accountNumber]!.isBefore(from))
       ]..sort((a, b) => b.closedAt!.compareTo(a.closedAt!));
 
   @override
@@ -665,6 +686,7 @@ class MemoryAccountRepository implements AccountRepository {
     final now = asOf ?? DateTime.now();
     var written = 0;
     for (final r in rows) {
+      _maturedSeen[r.accountNumber] = now;
       final i = _items.indexWhere((a) => a.accountNumber == r.accountNumber);
       if (i >= 0) {
         // Same rule as the SQLite store: refresh the figures every time, move

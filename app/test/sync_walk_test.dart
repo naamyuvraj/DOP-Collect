@@ -185,6 +185,22 @@ void main() {
       expect(r.accounts.last.serial, 90);
     });
 
+    test('a full batch whose next batch will not load is NOT complete',
+        () async {
+      // 500 read, more on offer, button dead. Reported as complete, this closed
+      // everyone past row 500 — and a handful is under the closure ceiling, so
+      // they were filed as matured.
+      final p = FakeListPortal(pages: 5, perPage: 100, totalChunks: 2)
+        ..fetchMoreBroken = true;
+      boot(p);
+
+      final r = await engine.syncAllPages(pageTimeout: fast);
+
+      expect(r.accounts, hasLength(500));
+      expect(r.complete, isFalse);
+      expect(r.error, contains('could not load the rest'));
+    });
+
     test('a single-chunk book does not click load more accounts', () async {
       final p = FakeListPortal(pages: 5, totalChunks: 1);
       boot(p);

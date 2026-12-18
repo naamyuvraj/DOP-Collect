@@ -71,7 +71,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // behind, not due, and not new.
     _future = Future.wait([
       widget.repo.all(),
-      widget.repo.maturedSince(maturedFrom(DateTime.now())),
+      maturedListFrom().then(widget.repo.maturedSince),
     ]).then((r) => [...r[0], ...r[1]]);
     _loadProfile();
 
@@ -134,7 +134,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       // behind, not due, and not new.
       _future = Future.wait([
         widget.repo.all(),
-        widget.repo.maturedSince(maturedFrom(DateTime.now())),
+        maturedListFrom().then(widget.repo.maturedSince),
       ]).then((r) => [...r[0], ...r[1]]);
     });
     AppSettings.lastSyncMs().then((v) {

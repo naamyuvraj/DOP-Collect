@@ -2243,14 +2243,15 @@ class _SyncScreenState extends State<SyncScreen> {
       if (!mounted) return;
       // Name the closures rather than letting accounts vanish quietly — this is
       // the agent's book, and a wrong closure must be something he can SEE.
-      // They stay readable under Settings → Matured Accounts for a month.
+      // Those that ran their term stay under Portfolio → Maturity for a month;
+      // any closed account can still be found by search.
       final closedNote = closed.isEmpty
           ? ''
           : closed.length == 1
-              ? ' ${closed.first.customerName} has closed — see Settings → '
-                  'Matured Accounts.'
-              : ' ${closed.length} accounts have closed — see Settings → '
-                  'Matured Accounts.';
+              ? ' ${closed.first.customerName} is no longer on the portal.'
+              : ' ${closed.length} accounts are no longer on the portal: '
+                  '${closed.take(3).map((a) => a.customerName).join(', ')}'
+                  '${closed.length > 3 ? '…' : '.'}';
       // The guard fired: the walk claimed to be complete but wanted to close a
       // chunk of the book. Nothing was closed.
       //
@@ -2305,7 +2306,7 @@ class _SyncScreenState extends State<SyncScreen> {
           : maturedStored == 0
               ? ' ${result.matured} account(s) have reached term.'
               : ' ${result.matured} account(s) have reached term — '
-                  'see Settings → Matured Accounts.';
+                  'see Portfolio → Maturity.';
       _snack(result.error ??
           'Synced ${result.accounts.length} accounts.$closedNote$matured$dropped'
               '${closed.isEmpty ? ' Run Deep Sync for last-deposit dates.' : ''}');

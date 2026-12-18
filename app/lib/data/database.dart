@@ -48,6 +48,8 @@ import 'sync_ids.dart';
 ///  v13: added the `meta` key/value table, which holds `book_owner` — the DOP
 ///       agent id whose book this file is. Carries no customer data; it exists
 ///       so a book can say whose it is. See [useAgent].
+///  v14: rebuilt `v_accounts`: `is_maturity` no longer trusts a Deep Sync
+///       `pending_installments` snapshot, which goes stale after one payment.
 class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
@@ -570,7 +572,7 @@ class AppDatabase {
   }
 
   /// The schema version, and the ONLY place it is written.
-  static const schemaVersion = 13;
+  static const schemaVersion = 14;
 
   /// Create/upgrade/open, extracted so the phone's SQLCipher file and the
   /// browser's WASM-SQLite store are opened with the SAME callbacks.
@@ -654,6 +656,8 @@ class AppDatabase {
           await _createLedgerViews(db);
         }
         if (oldV < 13) await _createMeta(db);
+        // is_maturity drops the stale pending snapshot. View only.
+        if (oldV < 14) await _createAssistantView(db);
   }
 
   /// Force key validation NOW so a bad/lost key fails here (recoverable in
@@ -904,13 +908,8 @@ class AppDatabase {
         "AS INTEGER))";
     const derivedOpening =
         "date($firstOfOpening, '+' || ($openingDay - 1) || ' days')";
-    // Term: 60 months, or 120 for an account continued past five years — the
-    // same inference `RdAccount.termMonths` makes, INCLUDING its boundary.
-    // Every row in this view is a live account (closed ones are excluded
-    // below), so the portal still names a next installment for it; 60 paid
-    // therefore means the 61st is due and the account ran on to ten years.
-    // `> 60` called that account matured and put it in is_maturity a full
-    // five years early.
+    // Term: same rule as `RdAccount.termMonths` — a live account at 60 paid
+    // shows a due date only once continued, so it runs to 120.
     const term = 'CASE WHEN a.months_paid >= 60 THEN 120 ELSE 60 END';
     const toMaturity = 'MAX(0, $term - a.months_paid)';
 
@@ -936,14 +935,9 @@ class AppDatabase {
         END                                                AS bucket,
         CASE WHEN $mb >= 6 THEN 1 ELSE 0 END               AS about_to_freeze,
         CASE WHEN $mb <= -2 THEN 1 ELSE 0 END              AS advanced_paid,
-        -- Maturity: within two installments of the end of the term. Was
-        -- `months_paid BETWEEN 58 AND 61`, which disagreed with the app in
-        -- BOTH directions — it called a 61-month account (just continued to
-        -- ten years, 59 still to run) maturing, and did not call a 119-month
-        -- one maturing at all. Now the same rule as `AccountFilter.maturity`.
+        -- Maturity: within two installments of the end of the term. Same rule
+        -- as `RdAccount.atMaturity`. A live 60-paid account was continued.
         CASE
-          WHEN a.pending_installments IS NOT NULL
-            THEN (CASE WHEN a.pending_installments <= 2 THEN 1 ELSE 0 END)
           WHEN a.months_paid > 0 AND $toMaturity <= 2 THEN 1
           ELSE 0
         END                                                AS is_maturity,

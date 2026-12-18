@@ -24,6 +24,9 @@ class FakeListPortal {
   int currentChunk = 1;
   int loadAccountsClicks = 0;
 
+  /// The portal offers another batch but its button does nothing.
+  bool fetchMoreBroken = false;
+
   /// Pages on which a Next click reports success but does NOT navigate.
   final Set<int> dropNextOnPage = <int>{};
 
@@ -278,6 +281,7 @@ class FakeListPortal {
         js.contains('load more')) {
       if (js.contains('.click()')) {
         loadAccountsClicks++;
+        if (fetchMoreBroken) return jsonEncode('false');
         if (currentChunk < totalChunks) {
           currentChunk++;
           current = 1;

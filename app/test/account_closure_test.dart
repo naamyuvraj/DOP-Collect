@@ -1,4 +1,5 @@
 import 'package:dop_collect/data/account_repository.dart';
+import 'package:dop_collect/data/portal/agent_list_parser.dart';
 import 'package:dop_collect/models/rd_account.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -160,28 +161,37 @@ void main() {
           reason: 'one calendar month later, and it stays gone');
     });
 
-    test('lists recent closures, newest first, and nothing else', () async {
-      final repo = MemoryAccountRepository();
-      await repo.replaceAll([acct('A1'), acct('A2')], complete: true);
-      final before = DateTime.now().subtract(const Duration(seconds: 1));
-      await repo.replaceAll([acct('A1')], complete: true);
+    MaturedRow finished(String n) => MaturedRow(
+        accountNumber: n,
+        customerName: 'C',
+        denominationAmount: 1000,
+        monthsPaid: 60);
 
-      expect((await repo.maturedSince(before)).map((a) => a.accountNumber),
-          ['A2']);
-      // A live account is never in this list, however overdue it is.
-      expect((await repo.maturedSince(before)).any((a) => a.accountNumber == 'A1'),
-          isFalse);
+    test('lists what the portal still shows as finished, nothing else',
+        () async {
+      final repo = MemoryAccountRepository();
+      await repo.replaceAll([acct('A1'), acct('A2'), acct('A3')],
+          complete: true);
+      final sync = DateTime(2026, 12, 1);
+      // A2 finished and is still listed (blank due date); A3 vanished.
+      await repo.replaceAll([acct('A1')], complete: true);
+      await repo.recordMatured([finished('A2')], asOf: sync);
+
+      expect((await repo.maturedSince(sync)).map((a) => a.accountNumber),
+          ['A2'],
+          reason: 'A3 is no longer on the portal; A1 is live');
     });
 
-    test('drops an account once the window has passed it', () async {
+    test('a finished account drops off at the first sync it is gone from',
+        () async {
       final repo = MemoryAccountRepository();
       await repo.replaceAll([acct('A1'), acct('A2')], complete: true);
       await repo.replaceAll([acct('A1')], complete: true);
+      await repo.recordMatured([finished('A2')], asOf: DateTime(2026, 12, 1));
 
-      // A window that starts after the closure — i.e. a month has gone by. The
-      // row still exists (the khata needs it); it just stops being listed.
-      final after = DateTime.now().add(const Duration(seconds: 1));
-      expect(await repo.maturedSince(after), isEmpty);
+      // Next sync: paid out, the portal no longer lists it at all.
+      expect(await repo.maturedSince(DateTime(2026, 12, 8)), isEmpty);
+      // The row still exists — the khata needs it.
       expect(await repo.byAccountNumber('A2'), isNotNull);
     });
   });

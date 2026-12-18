@@ -87,7 +87,7 @@ class _AccountListScreenState extends State<AccountListScreen> {
     if (widget.filter == AccountFilter.maturity) {
       _future = Future.wait([
         widget.repo.all(),
-        widget.repo.maturedSince(maturedFrom(DateTime.now())),
+        maturedListFrom().then(widget.repo.maturedSince),
       ]).then((r) => [...r[0], ...r[1]]);
       return;
     }
@@ -109,16 +109,14 @@ class _AccountListScreenState extends State<AccountListScreen> {
   }
 
   List<RdAccount> _apply(List<RdAccount> all) {
-    // A closed account has no next installment, so the "installments left"
-    // rule cannot speak for it — it has already arrived. Keep it regardless of
-    // what the filter computes, and let the filter judge the live ones.
+    // Finished accounts first, then the ones about to finish. The filter judges
+    // both, so this list and the home card can never disagree.
     if (widget.filter == AccountFilter.maturity) {
       final now = DateTime.now();
-      final live = all.where((a) => !a.isClosed).toList();
-      final done = all.where((a) => a.isClosed).toList();
+      final hits = AccountFilter.maturity.filter(all, now);
       final filtered = [
-        ...done,
-        ...AccountFilter.maturity.filter(live, now),
+        ...hits.where((a) => a.isClosed),
+        ...hits.where((a) => !a.isClosed),
       ];
       if (_sort == null) return filtered;
       return [...filtered]..sort(_sort!.comparator);

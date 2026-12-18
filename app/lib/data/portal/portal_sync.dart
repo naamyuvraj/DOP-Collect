@@ -908,6 +908,14 @@ class PortalSyncEngine {
     var totalWalkedPages = 0;
     var totalEstimatedPages = 0;
     var chunkIndex = 1;
+    // Set when the walk gave up on the NEXT batch rather than running out.
+    var batchUnread = false;
+    // Every account the portal showed, counted once however it was classified.
+    int seenCount() => {
+          ...byAccount.keys,
+          ...rejectedAccounts,
+          for (final m in maturedRows) m.accountNumber,
+        }.length;
 
     // Up to 20 chunks (up to 10,000 accounts) to guard against broken portal loops.
     const maxChunks = 20;
@@ -1108,6 +1116,7 @@ class PortalSyncEngine {
       // Check if the portal has more accounts to fetch beyond this chunk
       if (PortalDom.classify(await currentPageHtml()) != PortalScreen.list) {
         if (!(await _walkToList(const Duration(seconds: 75))).reached) {
+          batchUnread = true;
           break;
         }
       }
@@ -1118,7 +1127,7 @@ class PortalSyncEngine {
       // If we read a batch of 500 (or if initialAdvertised > seen) and haven't seen the
       // "No more Accounts to be fetched" marker, check the last page of this batch
       // where the "Click here to fetch more accounts" button is rendered.
-      final seenSoFar = byAccount.length + rejected + maturedRows.length;
+      final seenSoFar = seenCount();
       if (!hasMore &&
           (byAccount.length % 500 == 0 ||
               seenSoFar % 500 == 0 ||
@@ -1146,12 +1155,26 @@ class PortalSyncEngine {
       final clicked = await _clickFetchMoreAccounts(pageTimeout);
       if (!clicked) {
         _t('Could not click "Fetch More Accounts" after chunk $chunkIndex; stopping');
+        batchUnread = true;
         break;
       }
       chunkIndex++;
     }
 
-    final seen = byAccount.length + rejected + maturedRows.length;
+    final seen = seenCount();
+    // Exactly full batches and no way to open the next one: there are accounts
+    // past this point we never saw. Calling that complete would close every one
+    // of them as "matured" — and a handful slips under the closure ceiling.
+    if (batchUnread && seen > 0 && seen % 500 == 0) {
+      return SyncResult(_serialised(byAccount, complete: false),
+          reachedList: true,
+          rejected: rejected,
+          rejectedAccounts: rejectedAccounts,
+          maturedRows: maturedRows,
+          error: 'Sync read the first $seen accounts but could not load the '
+              'rest. Run Sync again; nothing was removed from your book.',
+          complete: false);
+    }
     if (initialAdvertised > 0 && seen < initialAdvertised) {
       return SyncResult(_serialised(byAccount, complete: false),
           reachedList: true,

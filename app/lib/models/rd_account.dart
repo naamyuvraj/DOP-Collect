@@ -100,25 +100,20 @@ class RdAccount {
   // does it, so a plain list sync fills the whole account view — no per-account
   // detail crawl (which is what made "Deep Sync" slow).
 
-  /// RD tenure in months. Accounts run 5 years (60); those continued past that
-  /// run to 10 years (120). We infer the term from months already paid.
+  /// RD tenure in months: 5 years (60), or 10 (120) once continued.
   ///
-  /// The boundary is `>= 60`, not `> 60`, and the difference is a real account
-  /// in `recon/live/05_account_list__page_2.html`: months paid 60, next
-  /// installment due 25-06-2026.
+  /// How the portal shows the end of a term:
   ///
-  /// Reaching this getter at all means the portal still names a next
-  /// installment — an account that has finished its term has that cell BLANK
-  /// and never becomes an [RdAccount] (it is a `MaturedRow`, stamped closed).
-  /// So a live account with 60 paid is being asked for its 61st: it was
-  /// continued to ten years, and its term is 120.
+  ///     59 paid   due 18-08-2026   last installment due
+  ///     60 paid   due (blank)      matured — no deposit possible for a month
+  ///     60 paid   due 18-09-2026   the customer continued; collect as usual
   ///
-  /// At `> 60` that account read as a five-year one that had just finished:
-  /// `installmentsToMaturity` 0 instead of 59, so it sat in the Maturity
-  /// bucket and told the agent a customer with five more years to run was
-  /// about to mature — and its projected maturity value came out ~57% low
-  /// (Rs 2,23,030 against Rs 5,20,472 on the real row above), because the
-  /// formula compounded 20 quarters instead of 40.
+  /// A blank due date never reaches this getter — the row is recorded as
+  /// matured (`recordMatured`). So a LIVE account at 60 paid has a due date,
+  /// and that only happens after the blank month, when it has been continued.
+  /// Deep Sync's "pending installments" is deliberately not consulted: it is a
+  /// snapshot, and one taken during the blank month says 0 left for an
+  /// account the portal now shows as continuing.
   int get termMonths => monthsPaid >= 60 ? 120 : 60;
   int get termYears => (termMonths / 12).round();
 
@@ -134,6 +129,20 @@ class RdAccount {
   /// Installments still to run before maturity.
   int get installmentsToMaturity =>
       (termMonths - monthsPaid).clamp(0, termMonths);
+
+  /// Finished, or within two installments of finishing, its term.
+  ///
+  /// Counted from `monthsPaid`, which every sync refreshes — never from
+  /// [pendingInstallments], a Deep Sync snapshot that syncs carry forward
+  /// unchanged and that is therefore wrong a month after it was taken.
+  ///
+  /// A live account at 60 paid has been continued (see [termMonths]) and is
+  /// not here. A CLOSED account past its 60th installment has matured,
+  /// whatever was left of a continuation. One that closed earlier left the portal for some
+  /// other reason (premature closure, transfer) and did not mature.
+  bool get atMaturity => isClosed
+      ? monthsPaid >= 58
+      : monthsPaid > 0 && installmentsToMaturity <= 2;
 
   /// Date of the last deposit, exactly as the portal reports it.
   ///

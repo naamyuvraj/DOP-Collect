@@ -94,7 +94,9 @@ enum AccountFilter {
     //
     // He belongs to Maturity and nothing else. Not `all` either: `all` backs
     // the book's headline count, and the book is the live customers.
-    if (a.isClosed) return this == maturity;
+    // And only if he really ran his term: an account closed early or moved to
+    // another agent also vanishes from the portal, and did not mature.
+    if (a.isClosed) return this == maturity && a.atMaturity;
     final behind = monthsBehind(a, now);
     // Pending/Deposited/Defaulter are derived from the portal Next Due Date
     // (matches the core app), not local collection marking:
@@ -116,9 +118,7 @@ enum AccountFilter {
       aboutToFreeze => behind >= 6,
       // Maturity/New now use derived fields (opening date, term-to-maturity)
       // computed from the list — so they fill on a plain sync, no detail crawl.
-      maturity => a.pendingInstallments != null
-          ? a.pendingInstallments! <= 2
-          : (a.monthsPaid > 0 && a.installmentsToMaturity <= 2),
+      maturity => a.atMaturity,
       advancedPaid => behind <= -2,
       newAccounts => !a.effectiveOpeningDate.isBefore(newAccountsFrom(now)),
     };

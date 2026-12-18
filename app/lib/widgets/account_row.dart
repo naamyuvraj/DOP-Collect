@@ -80,7 +80,7 @@ class AccountRow extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: AppTheme.panel(AppTheme.surfaceSoft, radius: 8),
-                    child: Text('Matured',
+                    child: Text(account.atMaturity ? 'Matured' : 'Closed',
                         style: AppTheme.body(12.5,
                             weight: FontWeight.w800, color: AppTheme.green)),
                   ),
