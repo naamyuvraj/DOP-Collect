@@ -5395,3 +5395,10 @@ p {
 .privacy-disclaimer { font-size: .95rem; color: var(--ink-faint); margin: 18px 0; }
 .legal-page-header h1 { color: #F8F9FB; }
 .legal-page-header p { color: #C9D1DB !important; }
+
+/* Keyboard focus for FAQ questions */
+.faq-question:focus-visible {
+  outline: 2px solid #171C22;
+  outline-offset: 2px;
+  border-radius: 8px;
+}

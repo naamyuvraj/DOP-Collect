@@ -966,11 +966,25 @@ function initFaq() {
   faqItems.forEach(item => {
     const question = item.querySelector('.faq-question');
     if (!question) return;
-    question.addEventListener('click', () => {
+    question.setAttribute('role', 'button');
+    question.setAttribute('tabindex', '0');
+    question.setAttribute('aria-expanded', item.classList.contains('active') ? 'true' : 'false');
+    const toggle = () => {
       const isActive = item.classList.contains('active');
-      faqItems.forEach(other => other.classList.remove('active'));
+      faqItems.forEach(other => {
+        other.classList.remove('active');
+        other.querySelector('.faq-question')?.setAttribute('aria-expanded', 'false');
+      });
       if (!isActive) {
         item.classList.add('active');
+        question.setAttribute('aria-expanded', 'true');
+      }
+    };
+    question.addEventListener('click', toggle);
+    question.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggle();
       }
     });
   });

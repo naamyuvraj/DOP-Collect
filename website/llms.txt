@@ -1,0 +1,35 @@
+# DOP Collect
+
+> DOP Collect is an RD collection and digital khata app for India Post small-savings agents (MPKBY and SAS). It syncs accounts from the DOP agent portal (dopagent.indiapost.gov.in) in one tap, shows who is due this fortnight, warns before an RD account misses 6 months, and builds ₹20,000 deposit lists automatically. It is made by DEEE Solutions, Pune, India. It is independent software and is not affiliated with India Post or the Department of Posts.
+
+## Key facts
+
+- Who it is for: India Post MPKBY and SAS agents, Gramin Dak Sevaks (GDS) and IPPB doorstep banking agents in India.
+- Platforms: Android 8.0+, Windows 10/11 and web.
+- Portal sync: pulls account balances from dopagent.indiapost.gov.in in one tap. The DOP portal captcha is read on the phone, so the agent does not type it.
+- Due dates: splits dues by fortnight (1st half: 1st–15th, 2nd half: 16th–end of month).
+- Freeze alerts: flags RD accounts 4–5 months overdue, before 6 missed installments discontinue the account.
+- Deposit lists: groups collected RD installments into lists of up to ₹20,000.
+- Digital khata bahi: daily and monthly collections, customer history and cash handover calendar. Works without internet; portal sync and list submission need internet.
+- Receipts: sends a payment receipt to the depositor on WhatsApp in Hindi or English.
+- Schemes covered: Recurring Deposit (RD), Time Deposit (TD), Monthly Income Scheme (MIS), Senior Citizen Savings Scheme (SCSS), Public Provident Fund (PPF) and Sukanya Samriddhi Yojana (SSY).
+- Security: customer book encrypted on the phone with AES-256 (SQLCipher); private encrypted cloud sync between phone and computer; DOP portal password kept in the phone's hardware Keystore and never uploaded. Data export and deletion on request, under India's DPDP Act 2023.
+
+## Pricing
+
+- Free during the pilot for agents in Maharashtra. No card needed.
+- After the pilot: Basic ₹149/month (up to 300 accounts), Standard ₹299/month (301–800 accounts), Pro ₹499/month (more than 800 accounts). Yearly plans give 2 months free (₹1,499, ₹2,999, ₹4,999).
+
+## Pages
+
+- [Home](https://dopcollect.in/): features, how it works, time-saved calculator, pricing and FAQ
+- [About](https://dopcollect.in/about): DEEE Solutions, the team behind DOP Collect
+- [Contact and pilot access](https://dopcollect.in/contact): request a demo or join the free pilot
+- [Privacy policy](https://dopcollect.in/privacy): how customer data and DOP logins are protected
+- [Terms of use](https://dopcollect.in/terms)
+
+## Contact
+
+- Company: DEEE Solutions, Porwal Road, Lohegaon, Pune, Maharashtra 411047, India
+- Email: hello@deee.in
+- Phone and WhatsApp: +91 81023 00528
