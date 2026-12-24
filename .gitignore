@@ -52,7 +52,30 @@ admin/keys.js
 
 # Build binaries
 *.apk
+*.aab
+*.ipa
+
+# iOS & Xcode
+app/ios/Pods/
+app/ios/.symlinks/
+app/ios/Flutter/Flutter.framework
+app/ios/Flutter/Flutter.podspec
+app/ios/Flutter/Generated.xcconfig
+app/ios/Flutter/app.framework
+*.mode1v3
+*.mode2v3
+*.moved-aside
+*.pbxuser
+*.perspectivev3
+**/*.xcuserstate
+xcuserdata/
 
 # Live portal captures — real customer data, never committed.
 recon/live/
 
+
+# Website audit/verification screenshots — local only (og-image.png is a live asset)
+website/*.png
+!website/og-image.png
+website/assets/backup_originals/
+scratch_screen.png
