@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>DOP Collect Companion</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    body {
+      width: 330px;
+      background: #0E1318;
+      color: #FFFFFF;
+      padding: 16px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #222C38;
+    }
+    .logo-img {
+      width: 32px;
+      height: 32px;
+      object-fit: contain;
+      border-radius: 8px;
+      background: #171C22;
+      padding: 2px;
+    }
+    .title h3 {
+      font-size: 14px;
+      font-weight: 800;
+      color: #FFFFFF;
+      letter-spacing: -0.3px;
+    }
+    .title p {
+      font-size: 11px;
+      color: #94A3B8;
+    }
+    .status-card {
+      background: #141B23;
+      border: 1px solid #232E3D;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .status-row:last-child {
+      margin-bottom: 0;
+    }
+    .status-label {
+      color: #94A3B8;
+    }
+    .status-val {
+      font-weight: 700;
+      color: #E2E8F0;
+    }
+    .badge-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: #4ADE80;
+      font-weight: 700;
+    }
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      background: #4ADE80;
+      border-radius: 50%;
+    }
+    .creds-section {
+      background: #121820;
+      border: 1px solid #232F3E;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .creds-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #EDF751;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+    .input-group {
+      margin-bottom: 8px;
+    }
+    .input-label {
+      font-size: 10.5px;
+      color: #94A3B8;
+      display: block;
+      margin-bottom: 3px;
+      font-weight: 600;
+    }
+    .text-input {
+      width: 100%;
+      background: #090C0F;
+      border: 1px solid #2A3645;
+      color: #FFFFFF;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      outline: none;
+    }
+    .text-input:focus {
+      border-color: #EDF751;
+    }
+    .btn {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      text-decoration: none;
+      transition: all 0.15s ease;
+      border: none;
+    }
+    .btn-primary {
+      background: #EDF751;
+      color: #0E1318;
+    }
+    .btn-primary:hover {
+      background: #E5F03D;
+    }
+    .btn-secondary {
+      background: #1C242F;
+      color: #CBD5E1;
+      border: 1px solid #2B3746;
+    }
+    .btn-secondary:hover {
+      background: #25303E;
+      color: #FFFFFF;
+    }
+    .btn-sync {
+      background: #15A06A;
+      color: #FFFFFF;
+    }
+    .btn-sync:hover {
+      background: #12895A;
+    }
+    .msg-toast {
+      font-size: 11px;
+      color: #4ADE80;
+      font-weight: 600;
+      text-align: center;
+      margin-top: 4px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <img src="icons/icon48.png" class="logo-img" alt="Logo" />
+    <div class="title">
+      <h3>DOP Collect</h3>
+      <p>Finacle Auto-Login & Sync</p>
+    </div>
+  </div>
+
+  <div class="status-card">
+    <div class="status-row">
+      <span class="status-label">Status</span>
+      <span class="badge-live"><span class="dot-live"></span> Extension Ready</span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">Staged Lot</span>
+      <span class="status-val" id="pop-lot-name">Lot 1 (₹20,000)</span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">Last Sync</span>
+      <span class="status-val" id="pop-sync-time">Today</span>
+    </div>
+  </div>
+
+  <!-- Saved Login Credentials (Enables 1-Click Auto-Login) -->
+  <div class="creds-section">
+    <div class="creds-title">⚡ 1-Click Auto-Login Credentials</div>
+    <div class="input-group">
+      <label class="input-label">User ID (e.g. DOP.MI8472350100005)</label>
+      <input type="text" id="input-agent-id" class="text-input" placeholder="DOP.MI..." />
+    </div>
+    <div class="input-group">
+      <label class="input-label">Portal Password</label>
+      <input type="password" id="input-password" class="text-input" placeholder="••••••••" />
+    </div>
+    <button class="btn btn-secondary" id="btn-save-creds" style="margin-bottom: 0;">
+      💾 Save Credentials for Auto-Login
+    </button>
+    <div id="creds-saved-toast" class="msg-toast">✓ Credentials saved securely</div>
+  </div>
+
+  <button class="btn btn-primary" id="btn-open-portal">
+    🚀 1-Click Launch & Auto-Login Portal
+  </button>
+
+  <button class="btn btn-sync" id="btn-sync-portal">
+    🔄 Sync Portal Accounts to Cloud
+  </button>
+
+  <button class="btn btn-secondary" id="btn-open-web">
+    📊 Open DOP Web Dashboard
+  </button>
+
+  <script src="popup.js"></script>
+</body>
+</html>

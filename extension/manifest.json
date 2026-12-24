@@ -1,0 +1,74 @@
+{
+  "manifest_version": 3,
+  "name": "DOP Collect — Postal Agent Finacle Companion",
+  "version": "1.0.0",
+  "description": "1-Click Deposit List Auto-Fill, Schedule Lot Submissions, and Ledger Sync for India Post Agents on dopagent.indiapost.gov.in",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "*://dopagent.indiapost.gov.in/*",
+    "http://localhost:3838/*",
+    "http://127.0.0.1:3838/*",
+    "https://deee.in/*",
+    "https://*.deee.in/*",
+    "https://*.supabase.co/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "DOP Collect Finacle Companion",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://dopagent.indiapost.gov.in/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "http://localhost:3838/*",
+        "http://127.0.0.1:3838/*",
+        "https://deee.in/*",
+        "https://*.deee.in/*"
+      ],
+      "js": [
+        "web_bridge.js"
+      ],
+      "run_at": "document_end"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/*",
+        "styles.css"
+      ],
+      "matches": [
+        "*://dopagent.indiapost.gov.in/*"
+      ]
+    }
+  ]
+}
