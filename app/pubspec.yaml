@@ -1,7 +1,7 @@
 name: dop_collect
 description: Lightweight RD collection app for a DOP agent business.
 publish_to: "none"
-version: 1.0.0+74
+version: 1.0.0+75
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -77,7 +77,7 @@ dev_dependencies:
 
 flutter_launcher_icons:
   android: true
-  ios: false
+  ios: true
   image_path: "web/icons/logo.png"
   min_sdk_android: 21
   adaptive_icon_background: "#F1FAE1"

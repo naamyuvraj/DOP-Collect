@@ -27,6 +27,7 @@ import 'khata_backup_screen.dart';
 import 'privacy_screen.dart';
 import 'rd_rates_screen.dart';
 import 'portal/sync_screen.dart';
+import '../widgets/laptop_connect_sheet.dart';
 
 /// Settings / actions: the ASLAAS number (used on every list), Sync Collection
 /// (the real portal sync), Update Masterlist, etc.
@@ -225,6 +226,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           else ...[
             _btn('Sync Collection (DOP Portal)', _sync, primary: true),
             _btn(_cloudSyncing ? 'Syncing with Cloud…' : 'Sync with Cloud (Backup & Restore)', _cloudSync),
+            _btn('Connect Laptop Workspace', () => LaptopConnectSheet.show(context)),
             _btn('Deep Sync · last deposit', _deepSync),
             _btn('Get ASLAAS numbers', _getAslaas),
           ],
@@ -320,3 +322,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
+
+
+
