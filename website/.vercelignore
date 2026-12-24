@@ -1,0 +1,8 @@
+# Exclude audit screenshots, scratch scripts and testing files from Vercel deployment.
+# Leading slash = root folder only. A bare "*.png" also matched assets/logo.png and
+# assets/indiapost.png, which the live pages need.
+/*.png
+!/og-image.png
+/scratch/
+/serve.py
+/assets/backup_originals/

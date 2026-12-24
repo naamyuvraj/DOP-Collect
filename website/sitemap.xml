@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  
+  <!-- Primary Landing Page: DOP Agent Software & India Post RD Collection Helper -->
+  <url>
+    <loc>https://deee.in/</loc>
+    <lastmod>2026-11-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="en-IN" href="https://deee.in/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://deee.in/"/>
+    <image:image>
+      <image:loc>https://deee.in/og-image.jpg</image:loc>
+      <image:title>DOP Collect - India Post &amp; Department of Posts Agent Software</image:title>
+      <image:caption>AI-powered RD collection, 1-tap DOP portal sync and digital Khata Bahi for India Post agents.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://deee.in/assets/logo.png</image:loc>
+      <image:title>DOP Collect Brand Logo</image:title>
+      <image:caption>Official logo of DOP Collect by DEEE Solutions Pune</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://deee.in/assets/indiapost.png</image:loc>
+      <image:title>India Post &amp; DOP Portal Ecosystem</image:title>
+      <image:caption>Engineered for India Post small savings and Department of Posts agent portal</image:caption>
+    </image:image>
+  </url>
+
+  <!-- About DEEE Solutions -->
+  <url>
+    <loc>https://deee.in/about</loc>
+    <lastmod>2026-11-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en-IN" href="https://deee.in/about"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://deee.in/about"/>
+    <image:image>
+      <image:loc>https://deee.in/assets/logo.png</image:loc>
+      <image:title>DEEE Solutions - About Us</image:title>
+    </image:image>
+  </url>
+
+  <!-- Contact & Pilot Onboarding -->
+  <url>
+    <loc>https://deee.in/contact</loc>
+    <lastmod>2026-11-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en-IN" href="https://deee.in/contact"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://deee.in/contact"/>
+    <image:image>
+      <image:loc>https://deee.in/assets/logo.png</image:loc>
+      <image:title>Contact DEEE Solutions Pilot Team</image:title>
+    </image:image>
+  </url>
+
+  <!-- Privacy Policy (DPDP Act 2023 Compliant) -->
+  <url>
+    <loc>https://deee.in/privacy</loc>
+    <lastmod>2026-11-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="en-IN" href="https://deee.in/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://deee.in/privacy"/>
+  </url>
+
+  <!-- Terms of Service -->
+  <url>
+    <loc>https://deee.in/terms</loc>
+    <lastmod>2026-11-23</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="en-IN" href="https://deee.in/terms"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://deee.in/terms"/>
+  </url>
+
+</urlset>

@@ -1,0 +1,27 @@
+{
+  "name": "DOP Collect - India Post & Department of Posts Agent Companion",
+  "short_name": "DOP Collect",
+  "description": "Portfolio management, Khata Bahi ledger, and 0.8s portal sync companion for India Post small-savings agents.",
+  "start_url": "/",
+  "id": "/",
+  "display": "standalone",
+  "background_color": "#F4F7EA",
+  "theme_color": "#171C22",
+  "orientation": "portrait-primary",
+  "categories": ["finance", "productivity", "utilities"],
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "/assets/logo.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/logo.webp",
+      "sizes": "256x256",
+      "type": "image/webp",
+      "purpose": "any maskable"
+    }
+  ]
+}

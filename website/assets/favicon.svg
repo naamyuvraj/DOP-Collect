@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#171C22"/>
+  <!-- Banknote -->
+  <g transform="translate(18, 16) rotate(-12)">
+    <rect x="0" y="0" width="30" height="18" rx="2.5" fill="#EDF751" stroke="#171C22" stroke-width="1.5"/>
+    <circle cx="15" cy="9" r="5" fill="#171C22"/>
+    <text x="15" y="12.5" font-family="system-ui, -apple-system, sans-serif" font-size="7" font-weight="bold" fill="#EDF751" text-anchor="middle">₹</text>
+  </g>
+  <!-- Top Hand -->
+  <path d="M12 22h8l8 5 6-2" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Bottom Hand -->
+  <path d="M14 42h10l8-4 8 2" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Cuff links -->
+  <rect x="8" y="18" width="4" height="8" rx="1" fill="#EDF751"/>
+  <rect x="10" y="38" width="4" height="8" rx="1" fill="#EDF751"/>
+</svg>

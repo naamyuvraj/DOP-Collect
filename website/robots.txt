@@ -1,0 +1,6 @@
+# robots.txt for DOP Collect (https://deee.in)
+User-agent: *
+Allow: /
+Disallow: /scratch/
+
+Sitemap: https://deee.in/sitemap.xml
