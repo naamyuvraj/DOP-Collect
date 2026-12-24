@@ -322,6 +322,232 @@ Deno.serve(async (req) => {
       return json({ ok: true, code: "bound" });
     }
 
+    // ---- generate_web_code: generate a 6-digit code on mobile for web companion --
+    //
+    // The mobile agent requests a 6-digit code on their handset to pair/authenticate
+    // their laptop workspace. The code is displayed on the mobile handset, stored
+    // with a 24-hour expiration in `otp_codes`, and verified by the web app.
+    if (action === "generate_web_code") {
+      const agentId = String(body.agentId || "").trim();
+      if (!agentId) {
+        return json({ ok: false, error: "agentId is required" }, 400);
+      }
+
+      // Generate random 6-digit code
+      const code = genOtp(6);
+      const salt = randomToken(16);
+      const otpHash = await sha256(`${salt}:web:${agentId}:${code}`);
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(); // 24 hours
+      const nowIso = new Date().toISOString();
+
+      const { error: upsertErr } = await sb.from("otp_codes").upsert({
+        phone_hash: `web:${agentId}`,
+        otp_hash: otpHash,
+        salt,
+        expires_at: expiresAt,
+        attempts: 0,
+        created_at: nowIso,
+      });
+
+      if (upsertErr) {
+        return json({ ok: false, error: upsertErr.message }, 500);
+      }
+
+      // Record in otp_requests so the mobile handset can automatically discover and display it
+      await sb.from("otp_requests").insert({
+        device_id: "web",
+        phone_hash: `web:${agentId}`,
+        req_id: code,
+        action: "web_pairing_requested",
+        status: "pending",
+        created_at: nowIso,
+      });
+
+      // Mobile handset receives the code to display to the agent
+      return json({
+        ok: true,
+        code,
+        agentId,
+        expiresAt,
+        message: "Pairing code generated. Valid for 24 hours.",
+      });
+    }
+
+    // ---- request_web_pairing: browser requests pairing (DO NOT RETURN CODE TO WEB CALLER) --
+    if (action === "request_web_pairing") {
+      const agentId = String(body.agentId || "").trim();
+      if (!agentId) {
+        return json({ ok: false, error: "agentId is required" }, 400);
+      }
+
+      const code = genOtp(6);
+      const salt = randomToken(16);
+      const otpHash = await sha256(`${salt}:web:${agentId}:${code}`);
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const nowIso = new Date().toISOString();
+
+      const { error: upsertErr } = await sb.from("otp_codes").upsert({
+        phone_hash: `web:${agentId}`,
+        otp_hash: otpHash,
+        salt,
+        expires_at: expiresAt,
+        attempts: 0,
+        created_at: nowIso,
+      });
+
+      if (upsertErr) {
+        return json({ ok: false, error: upsertErr.message }, 500);
+      }
+
+      await sb.from("otp_requests").insert({
+        device_id: "web",
+        phone_hash: `web:${agentId}`,
+        req_id: code,
+        action: "web_pairing_requested",
+        status: "pending",
+        created_at: nowIso,
+      });
+
+      // Crucial: do NOT return the secret code in the response to the web caller!
+      return json({
+        ok: true,
+        agentId,
+        expiresAt,
+        message: "Pairing requested. Check the code on your mobile handset.",
+      });
+    }
+
+    // ---- get_pending_web_code: check if a browser requested pairing for this agent --
+    if (action === "get_pending_web_code") {
+      const agentId = String(body.agentId || "").trim();
+      if (!agentId) {
+        return json({ ok: false, error: "agentId is required" }, 400);
+      }
+
+      // Requests within the last 3 minutes are active candidates for instant mobile pop-up
+      const threeMinsAgo = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+      const { data: reqs, error: fetchErr } = await sb
+        .from("otp_requests")
+        .select("id, req_id, created_at, status")
+        .eq("phone_hash", `web:${agentId}`)
+        .eq("action", "web_pairing_requested")
+        .gte("created_at", threeMinsAgo)
+        .order("created_at", { ascending: false })
+        .limit(1);
+
+      if (fetchErr || !reqs || reqs.length === 0) {
+        return json({ ok: true, pending: false });
+      }
+
+      const req = reqs[0];
+      return json({
+        ok: true,
+        pending: req.status === "pending",
+        status: req.status, // "pending" | "paired" | "dismissed"
+        code: req.req_id,
+        requestId: req.id,
+        requestedAt: req.created_at,
+      });
+    }
+
+    // ---- dismiss_web_pairing: agent rejected or dismissed pairing sheet on mobile --
+    if (action === "dismiss_web_pairing") {
+      const agentId = String(body.agentId || "").trim();
+      if (agentId) {
+        await sb
+          .from("otp_requests")
+          .update({ status: "dismissed" })
+          .eq("phone_hash", `web:${agentId}`)
+          .eq("action", "web_pairing_requested")
+          .eq("status", "pending");
+      }
+      return json({ ok: true });
+    }
+
+    // ---- verify_web_code: verify 6-digit code for laptop workspace --
+    if (action === "verify_web_code") {
+      const agentId = String(body.agentId || "").trim();
+      const code = String(body.code || "").trim();
+      if (!agentId || !code) {
+        return json({ ok: false, error: "agentId and code are required" }, 400);
+      }
+
+      const { data: rec, error: fetchErr } = await sb
+        .from("otp_codes")
+        .select("*")
+        .eq("phone_hash", `web:${agentId}`)
+        .maybeSingle();
+
+      if (fetchErr || !rec) {
+        return json({ ok: false, error: "No active code found. Please generate one on your mobile app." }, 404);
+      }
+
+      if (new Date(rec.expires_at).getTime() < Date.now()) {
+        return json({ ok: false, error: "Code expired. Please generate a new code on your mobile app." }, 400);
+      }
+
+      if (rec.attempts >= 5) {
+        return json({ ok: false, error: "Too many incorrect attempts. Please generate a new code on your mobile app." }, 429);
+      }
+
+      const candidateHash = await sha256(`${rec.salt}:web:${agentId}:${code}`);
+      if (!timingSafeEqual(candidateHash, rec.otp_hash)) {
+        await sb.from("otp_codes").update({ attempts: (rec.attempts || 0) + 1 }).eq("phone_hash", `web:${agentId}`);
+        return json({ ok: false, error: "Incorrect 6-digit code" }, 400);
+      }
+
+      // Delete used pairing code so it cannot be replayed
+      await sb.from("otp_codes").delete().eq("phone_hash", `web:${agentId}`);
+
+      // Mark the pairing request as completed/paired so mobile sheet knows it succeeded
+      await sb
+        .from("otp_requests")
+        .update({ status: "paired" })
+        .eq("phone_hash", `web:${agentId}`)
+        .eq("action", "web_pairing_requested")
+        .eq("status", "pending");
+
+      // Find agent account and device
+      const { data: acct } = await sb.from("accounts").select("id, agent_id, disabled").eq("agent_id", agentId).maybeSingle();
+      if (acct?.disabled) {
+        return json({ ok: false, error: "Account is disabled." }, 403);
+      }
+      const { data: dev } = await sb.from("devices").select("agent_name, model").eq("agent_id", agentId).order("last_seen", { ascending: false }).limit(1).maybeSingle();
+
+      const sessionToken = randomToken(32);
+      const sessionTokenHash = await sha256(sessionToken);
+      const sessionExpiresAt = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
+
+      // Record live session in device_sessions so sync/pay recognize this authenticated web session
+      if (acct?.id) {
+        await sb.from("device_sessions").upsert(
+          {
+            account_id: acct.id,
+            device_id: "web",
+            token_hash: sessionTokenHash,
+            app_version: "web-1.0.0",
+            created_at: new Date().toISOString(),
+            last_seen: new Date().toISOString(),
+            revoked_at: null,
+            revoked_reason: null,
+          },
+          { onConflict: "account_id,device_id" }
+        );
+      }
+
+      return json({
+        ok: true,
+        session: {
+          token: sessionToken,
+          agentId,
+          agentName: dev?.agent_name || "DOP Agent",
+          accountId: acct?.id || null,
+          loginTime: Date.now(),
+          expiresAt: sessionExpiresAt,
+        },
+      });
+    }
+
     // ---- send / resend / verify: need a phone -----------------------------
     const phone = normPhone(body.phone);
     if (phone.length !== 12) return json({ ok: false, code: "bad_phone" }, 400);

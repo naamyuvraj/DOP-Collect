@@ -249,4 +249,32 @@ class OtpService {
         return 'Couldn\'t verify the code. Please try again.';
     }
   }
+
+  /// Generate a 6-digit laptop pairing code for [agentId].
+  /// Displayed on this mobile screen so the agent can pair their web app.
+  /// Valid for 24 hours.
+  static Future<Map<String, dynamic>?> generateWebCode({required String agentId}) async {
+    return await _call({
+      'action': 'generate_web_code',
+      'agentId': agentId.trim(),
+    });
+  }
+
+  /// Check if a laptop browser recently requested pairing for [agentId].
+  /// Returns `{ok: true, pending: true, code: "...", status: "pending"}` if active.
+  static Future<Map<String, dynamic>?> getPendingWebCode({required String agentId}) async {
+    return await _call({
+      'action': 'get_pending_web_code',
+      'agentId': agentId.trim(),
+    });
+  }
+
+  /// Dismiss or reject a pending web pairing request.
+  static Future<void> dismissWebPairing({required String agentId}) async {
+    await _call({
+      'action': 'dismiss_web_pairing',
+      'agentId': agentId.trim(),
+    });
+  }
 }
+

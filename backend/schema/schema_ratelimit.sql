@@ -18,6 +18,7 @@ create or replace function public.bump_rate(p_device text, p_window_secs int)
 returns int
 language plpgsql
 security definer
+set search_path = public
 as $$
 declare
   w timestamptz := to_timestamp(
@@ -49,7 +50,8 @@ drop policy if exists "anon read config" on public.app_config;
 create policy "anon read config" on public.app_config
   for select to anon using (key in (
     'assistant_cloud', 'analytics_default', 'portal_submit',
-    'payments_enabled', 'announcement', 'force_update', 'otp_required'
+    'payments_enabled', 'announcement', 'force_update', 'otp_required',
+    'self_serve_billing', 'max_devices', 'allow_screenshots', 'device_cap'
   ));
 
 -- Optional: tune the proxy limits from the dashboard (App Config). Defaults
@@ -60,7 +62,8 @@ on conflict (key) do nothing;
 
 -- Housekeeping: prune old windows (call occasionally, or via a cron job).
 create or replace function public.prune_proxy_rate()
-returns void language sql security definer as $$
+returns void language sql security definer
+set search_path = public as $$
   delete from public.proxy_rate where window_start < now() - interval '2 days';
 $$;
 

@@ -42,7 +42,7 @@ create policy "anon read config" on public.app_config
   for select to anon using (key in (
     'assistant_cloud', 'analytics_default', 'portal_submit',
     'payments_enabled', 'announcement', 'force_update', 'otp_required',
-    'self_serve_billing', 'max_devices', 'allow_screenshots'
+    'self_serve_billing', 'max_devices', 'allow_screenshots', 'device_cap'
   ));
 
 -- Sensible defaults.
@@ -61,7 +61,8 @@ insert into public.app_config (key, value) values
   -- that does not exist cannot be returned. Allowlisting a key is only half of
   -- making it reachable; it needs a row too.
   ('self_serve_billing', 'false'::jsonb),
-  ('max_devices',        '3'::jsonb)
+  ('max_devices',        '3'::jsonb),
+  ('device_cap',         'false'::jsonb)
 on conflict (key) do nothing;
 
 -- ---------------------------------------------------------------------------
