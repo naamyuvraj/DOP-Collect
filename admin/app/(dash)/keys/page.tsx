@@ -443,7 +443,7 @@ export default function Keys() {
         }
       >
         <p className="text-muted text-xs mb-3">
-          Everything server-side. The app carries no secrets of its own — MSG91,
+          Everything server-side. The app carries no secrets of its own — WhatsApp,
           Razorpay and the Groq keys all sit behind these. Status is checked live.
         </p>
 

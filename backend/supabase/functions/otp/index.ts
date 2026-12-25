@@ -1,10 +1,9 @@
-// Supabase Edge Function: otp  (WhatsApp channel via MSG91)
+// Supabase Edge Function: otp  (WhatsApp channel via Meta Cloud API)
 // ---------------------------------------------------------------------------
-// WhatsApp OTP proxy + identity/session authority. The app carries NO MSG91 auth
-// key — it lives here as a secret. This function:
-//   * send / resend a 4-digit OTP over WhatsApp (MSG91 template message)
-//   * verify it (we generate + store + check the code — MSG91 only DELIVERS the
-//     WhatsApp template; it does not verify WhatsApp OTPs, unlike SMS)
+// WhatsApp OTP sender + identity/session authority. The app carries NO WhatsApp
+// token: it lives here as a secret. This function:
+//   * send / resend a 4-digit OTP over WhatsApp (Meta AUTHENTICATION template)
+//   * verify it (we generate + store + check the code; Meta only DELIVERS it)
 //   * binds one phone <-> one DOP agent id (1:1)
 //   * issues a device session token and enforces MAX 2 devices per account
 //     (a 3rd verify kicks the oldest — "session out")
@@ -15,15 +14,14 @@
 //     verify time (session token proves ownership; only ever fills a null)
 //
 // Only a SHA-256 hash of the phone AND of the code is ever stored; the raw phone
-// only transits to MSG91 for delivery.
+// only transits to Meta for delivery.
 //
 // Secrets (supabase secrets set ...):
-//   MSG91_AUTHKEY                – MSG91 auth key
-//   MSG91_WA_INTEGRATED_NUMBER   – your WhatsApp business number, digits only
-//   MSG91_WA_TEMPLATE_NAME       – approved template name (body var = the OTP)
-//   MSG91_WA_TEMPLATE_LANG       – template language code (e.g. en_US / en)
-//   MSG91_WA_NAMESPACE           – (optional) template namespace, if your account uses one
-//   MSG91_WA_HAS_BUTTON          – (optional) "true" if it's an auth template with a copy-code button
+//   WHATSAPP_ACCESS_TOKEN        – permanent system-user token (whatsapp_business_messaging)
+//   WHATSAPP_PHONE_NUMBER_ID     – Cloud API phone_number_id of the sending number
+//   WHATSAPP_TEMPLATE_NAME       – approved AUTHENTICATION template (copy-code button)
+//   WHATSAPP_TEMPLATE_LANG       – template language code (default "en")
+//   WHATSAPP_API_VERSION         – (optional) Graph API version (default v27.0)
 //   ADMIN_OTP_SECRET             – shared secret the admin dashboard sends as x-admin-secret
 //   ADMIN_PHONE                  – the only number admin_send may text (SET THIS)
 //   SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are injected automatically.
@@ -44,9 +42,6 @@ const json = (o: unknown, status = 200) =>
     status,
     headers: { ...CORS, "Content-Type": "application/json" },
   });
-
-const WA_SEND =
-  "https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/";
 
 async function sha256(s: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -94,63 +89,98 @@ function normPhone(raw: string): string {
 }
 
 interface WaCfg {
-  number: string;
+  token: string;
+  phoneNumberId: string;
   template: string;
   lang: string;
-  namespace: string;
-  hasButton: boolean;
+  version: string;
 }
 
-/** Deliver the OTP as a WhatsApp template message (body variable = the code). */
+const waConfigured = (c: WaCfg) =>
+  Boolean(c.token && c.phoneNumberId && c.template);
+
+/** Give up on Meta well before the client's own request times out. */
+const WA_TIMEOUT_MS = 8000;
+
+/**
+ * Deliver the OTP through Meta's WhatsApp Cloud API as an AUTHENTICATION
+ * template. Meta requires the code twice: in the body and in the copy-code
+ * button. A 2xx with a message id only means "queued"; delivery failures
+ * (e.g. 131042 payment) arrive later by webhook, not here.
+ */
 async function sendWhatsApp(
-  authkey: string, cfg: WaCfg, phone12: string, otp: string,
-): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
-  const components: Record<string, unknown> = {
-    body_1: { type: "text", value: otp },
-  };
-  // Meta authentication templates carry the code in a copy-code button too.
-  if (cfg.hasButton) {
-    components.button_1 = { subtype: "url", type: "text", value: otp };
-  }
-  const payload = {
-    integrated_number: cfg.number,
-    content_type: "template",
-    payload: {
-      messaging_product: "whatsapp",
-      type: "template",
-      template: {
-        name: cfg.template,
-        language: { code: cfg.lang, policy: "deterministic" },
-        ...(cfg.namespace ? { namespace: cfg.namespace } : {}),
-        to_and_components: [{ to: [phone12], components }],
+  cfg: WaCfg, phone12: string, otp: string,
+): Promise<{ ok: boolean; status: number; requestId?: string }> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), WA_TIMEOUT_MS);
+  try {
+    const resp = await fetch(
+      `https://graph.facebook.com/${cfg.version}/${cfg.phoneNumberId}/messages`,
+      {
+        method: "POST",
+        signal: ctrl.signal,
+        headers: {
+          "Authorization": `Bearer ${cfg.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: phone12,
+          type: "template",
+          template: {
+            name: cfg.template,
+            language: { code: cfg.lang },
+            components: [
+              { type: "body", parameters: [{ type: "text", text: otp }] },
+              {
+                type: "button", sub_type: "url", index: "0",
+                parameters: [{ type: "text", text: otp }],
+              },
+            ],
+          },
+        }),
       },
-    },
-  };
-  const resp = await fetch(WA_SEND, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", authkey },
-    body: JSON.stringify(payload),
-  });
-  const data = await resp.json().catch(() => ({}));
-  // MSG91 WhatsApp bulk API signals failure a few different ways depending on
-  // the error; treat only a clean 2xx with no error marker as success.
-  const d = data as { type?: string; status?: string; hasError?: boolean };
-  const looksError =
-    d?.type === "error" || d?.status === "error" || d?.hasError === true;
-  return { ok: resp.ok && !looksError, status: resp.status, data: data as Record<string, unknown> };
+    );
+    const data = await resp.json().catch(() => ({})) as {
+      messages?: { id?: string }[];
+      error?: { code?: number; error_subcode?: number; message?: string; fbtrace_id?: string };
+    };
+    const requestId = data.messages?.[0]?.id;
+    if (!resp.ok || !requestId) {
+      // Meta's error only: never the OTP, never the full phone number.
+      console.error("WhatsApp rejected OTP", {
+        status: resp.status,
+        code: data.error?.code,
+        subcode: data.error?.error_subcode,
+        message: data.error?.message,
+        trace: data.error?.fbtrace_id,
+        to: `***${phone12.slice(-4)}`,
+      });
+      return { ok: false, status: resp.status };
+    }
+    return { ok: true, status: resp.status, requestId };
+  } catch (e) {
+    console.error("WhatsApp request failed", {
+      error: e instanceof Error ? e.name : "unknown",
+      to: `***${phone12.slice(-4)}`,
+    });
+    return { ok: false, status: 0 };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "POST only" }, 405);
 
-  const authkey = Deno.env.get("MSG91_AUTHKEY") || "";
   const wa: WaCfg = {
-    number: Deno.env.get("MSG91_WA_INTEGRATED_NUMBER") || "",
-    template: Deno.env.get("MSG91_WA_TEMPLATE_NAME") || "",
-    lang: Deno.env.get("MSG91_WA_TEMPLATE_LANG") || "en_US",
-    namespace: Deno.env.get("MSG91_WA_NAMESPACE") || "",
-    hasButton: (Deno.env.get("MSG91_WA_HAS_BUTTON") || "").toLowerCase() === "true",
+    token: Deno.env.get("WHATSAPP_ACCESS_TOKEN") || "",
+    phoneNumberId: Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") || "",
+    template: Deno.env.get("WHATSAPP_TEMPLATE_NAME") || "",
+    lang: Deno.env.get("WHATSAPP_TEMPLATE_LANG") || "en",
+    version: Deno.env.get("WHATSAPP_API_VERSION") || "v27.0",
   };
   const sb = createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -569,9 +599,9 @@ Deno.serve(async (req) => {
     // every agent's identity, the Groq keys and the delete button.
     //
     // It lives HERE rather than in the dashboard because this function already
-    // holds the MSG91 auth key, and the code storage, salted hashing, TTL,
+    // holds the WhatsApp token, and the code storage, salted hashing, TTL,
     // attempt cap and cooldown are already written and tested. Doing it in the
-    // Next app would mean a second copy of all of that plus the MSG91 secret in
+    // Next app would mean a second copy of all of that plus the WhatsApp token in
     // a second place.
     //
     // Two things keep it from becoming a free WhatsApp sender:
@@ -629,7 +659,7 @@ Deno.serve(async (req) => {
       const adminHash = await sha256("admin:" + phone);
 
       if (action === "admin_send") {
-        if (!authkey || !wa.number || !wa.template) {
+        if (!waConfigured(wa)) {
           logReq("admin", adminHash, "admin_send", "not_configured");
           return json({ ok: false, code: "not_configured" }, 503);
         }
@@ -655,9 +685,9 @@ Deno.serve(async (req) => {
           created_at: new Date().toISOString(),
         }, { onConflict: "phone_hash" });
 
-        const send = await sendWhatsApp(authkey, wa, phone, otp);
+        const send = await sendWhatsApp(wa, phone, otp);
         logReq("admin", adminHash, "admin_send", send.ok ? "ok" : "provider_error",
-          (send.data as { request_id?: string })?.request_id);
+          send.requestId);
         if (!send.ok) return json({ ok: false, code: "provider_down" }, 502);
         return json({ ok: true, cooldown });
       }
@@ -689,7 +719,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "send" || action === "resend") {
-      if (!authkey || !wa.number || !wa.template) {
+      if (!waConfigured(wa)) {
         logReq(deviceId, phoneHash, action, "not_configured");
         return json({ ok: false, code: "not_configured" }, 503);
       }
@@ -733,14 +763,10 @@ Deno.serve(async (req) => {
         created_at: new Date().toISOString(),
       }, { onConflict: "phone_hash" });
 
-      const send = await sendWhatsApp(authkey, wa, phone, otp);
-      const reqId = (send.data as { request_id?: string })?.request_id;
-      logReq(deviceId, phoneHash, action, send.ok ? "ok" : "provider_error", reqId);
-      if (!send.ok)
-        return json({
-          ok: false, code: "provider_down",
-          message: (send.data as { message?: string })?.message ?? "",
-        }, 502);
+      const send = await sendWhatsApp(wa, phone, otp);
+      logReq(deviceId, phoneHash, action, send.ok ? "ok" : "provider_error", send.requestId);
+      // Meta's error text stays in the logs; the app only reads `code`.
+      if (!send.ok) return json({ ok: false, code: "provider_down" }, 502);
       return json({ ok: true, cooldown });
     }
 

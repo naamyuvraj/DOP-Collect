@@ -20,10 +20,10 @@ const FUNCTIONS: Fn[] = [
     slug: "otp",
     purpose: "WhatsApp OTP, the phone↔agent binding, and device sessions.",
     secrets: [
-      "MSG91_AUTHKEY",
-      "MSG91_WA_INTEGRATED_NUMBER",
-      "MSG91_WA_TEMPLATE_NAME",
-      "MSG91_WA_TEMPLATE_LANG",
+      "WHATSAPP_ACCESS_TOKEN",
+      "WHATSAPP_PHONE_NUMBER_ID",
+      "WHATSAPP_TEMPLATE_NAME",
+      "WHATSAPP_TEMPLATE_LANG",
     ],
   },
   {

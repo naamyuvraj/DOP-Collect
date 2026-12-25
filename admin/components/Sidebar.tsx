@@ -14,7 +14,7 @@ const NAV = [
   { href: "/chat", label: "Agent Chat", icon: "M8 10h8M8 14h5M21 12a9 9 0 11-3.6-7.2L21 3v6h-6" },
   { href: "/errors", label: "Errors", icon: "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" },
   { href: "/keys", label: "API Keys", icon: "M15 7a4 4 0 11-4 4h-1l-2 2-2-2H3v-3l6-6a4 4 0 016 5z" },
-  // { href: "/otp", label: "OTP & MSG91", icon: "M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2zM9 10h.01M13 10h.01" },
+  // { href: "/otp", label: "OTP & WhatsApp", icon: "M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2zM9 10h.01M13 10h.01" },
   { href: "/payments", label: "Payments", icon: "M3 7h18v10H3zM3 11h18" },
   { href: "/plans", label: "Plans", icon: "M4 7h16v12H4zM4 7l2-3h12l2 3M9 12h6" },
   { href: "/releases", label: "Releases", icon: "M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" },

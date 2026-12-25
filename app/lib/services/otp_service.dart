@@ -22,7 +22,7 @@ class OtpResult {
 }
 
 /// Client for the `otp` edge function (WhatsApp OTP + device sessions).
-/// The app holds no MSG91 secret; everything goes through the function with the
+/// The app holds no WhatsApp secret; everything goes through the function with the
 /// public anon key. Entitlement/session enforcement is server-side.
 class OtpService {
   OtpService._();

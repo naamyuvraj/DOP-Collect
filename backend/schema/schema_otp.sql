@@ -1,5 +1,5 @@
 -- ============================================================================
--- DOP Collect — OTP identity + device-session schema (MSG91).
+-- DOP Collect — OTP identity + device-session schema (WhatsApp via Meta).
 -- Run AFTER schema.sql (needs pgcrypto) and schema_ratelimit.sql (bump_rate).
 -- Paste into Supabase → SQL Editor → Run. Safe to re-run.
 -- Only the `otp` edge function (service role) touches these tables — there are
@@ -34,8 +34,8 @@ create index if not exists idx_sessions_live
   on public.device_sessions (account_id) where revoked_at is null;
 create index if not exists idx_sessions_token on public.device_sessions (token_hash);
 
--- Pending OTP codes (WhatsApp channel). Unlike the SMS OTP flow, MSG91 does NOT
--- generate/verify WhatsApp OTPs — we do. We store only sha256(phone+':'+otp),
+-- Pending OTP codes (WhatsApp channel). Meta only DELIVERS the WhatsApp
+-- template; it does not generate/verify OTPs — we do. We store only sha256(phone+':'+otp),
 -- never the raw code. One pending code per phone; replaced on resend, deleted on
 -- success/expiry. `attempts` caps brute force.
 create table if not exists public.otp_codes (

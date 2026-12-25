@@ -3,7 +3,7 @@ import { isAuthed } from "@/lib/auth";
 import { admin, dbConfigured } from "@/lib/supabase";
 import {
   DEFAULT_COST, OtpCost, getOtpDaily, getOtpFailures, getTopPhones,
-  getVerifiedAccounts, monthToDate, msg91Balance, windowOf,
+  getVerifiedAccounts, monthToDate, windowOf,
 } from "@/lib/otp";
 
 export const dynamic = "force-dynamic";
@@ -21,12 +21,11 @@ export async function GET() {
     return NextResponse.json({ daily: [], failures: [], top: [], cost: DEFAULT_COST, config: {} });
   try {
     const sb = admin();
-    const [daily, failures, top, verifiedAccounts, balance, cfgRes] = await Promise.all([
+    const [daily, failures, top, verifiedAccounts, cfgRes] = await Promise.all([
       getOtpDaily(),
       getOtpFailures(),
       getTopPhones(),
       getVerifiedAccounts(),
-      msg91Balance(),
       sb.from("app_config").select("key,value")
         .in("key", ["otp_cost", "otp_limits", "otp_required", "max_devices"]),
     ]);
@@ -40,7 +39,6 @@ export async function GET() {
       failures,
       top,
       verifiedAccounts,
-      balance,
       cost,
       config,
       windows: {

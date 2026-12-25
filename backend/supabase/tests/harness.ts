@@ -14,10 +14,10 @@ export type Handler = (req: Request) => Promise<Response>;
 
 export interface FetchCall { url: string; body: unknown }
 
-/** Outbound HTTP (MSG91 / Razorpay) from the request under test. */
+/** Outbound HTTP (Meta WhatsApp / Razorpay) from the request under test. */
 export let fetchCalls: FetchCall[] = [];
 let fetchReply: (url: string, body: unknown) => { status: number; json: unknown } =
-  () => ({ status: 200, json: { type: "success", request_id: "req_test" } });
+  () => ({ status: 200, json: { messages: [{ id: "wamid.test" }] } });
 
 globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
   const url = String(input instanceof Request ? input.url : input);
@@ -71,7 +71,7 @@ export function begin(
   useDb(db);
   fetchCalls = [];
   fetchReply = opts.reply ??
-    (() => ({ status: 200, json: { type: "success", request_id: "req_test" } }));
+    (() => ({ status: 200, json: { messages: [{ id: "wamid.test" }] } }));
   for (const [k, v] of Object.entries(opts.env ?? {})) Deno.env.set(k, v);
 }
 
@@ -116,19 +116,29 @@ export async function postRaw(
   return { status: res.status, json };
 }
 
+/** True for a WhatsApp send to Meta's Cloud API. */
+export const isWhatsAppSend = (c: FetchCall) =>
+  c.url.startsWith("https://graph.facebook.com/") && c.url.endsWith("/messages");
+
+/** The code inside one outbound WhatsApp template payload. */
+export function otpInPayload(body: unknown): string {
+  // deno-lint-ignore no-explicit-any
+  const comps = (body as any)?.template?.components ?? [];
+  // deno-lint-ignore no-explicit-any
+  const code = comps.find((c: any) => c.type === "body")?.parameters?.[0]?.text;
+  if (!code) throw new Error("no OTP in the WhatsApp payload");
+  return String(code);
+}
+
 /**
- * The OTP the function just handed to MSG91 — this is the test's "WhatsApp
+ * The OTP the function just handed to Meta — this is the test's "WhatsApp
  * inbox". Read out of the real outbound payload, never out of the database, so
  * the code being verified is the code a user would actually receive.
  */
 export function otpFromWhatsApp(): string {
-  const call = fetchCalls.find((c) => c.url.includes("msg91"));
+  const call = fetchCalls.find(isWhatsAppSend);
   if (!call) throw new Error("no WhatsApp send was attempted");
-  // deno-lint-ignore no-explicit-any
-  const p = call.body as any;
-  const code = p?.payload?.template?.to_and_components?.[0]?.components?.body_1?.value;
-  if (!code) throw new Error("no OTP in the WhatsApp payload");
-  return String(code);
+  return otpInPayload(call.body);
 }
 
 export async function sha256Hex(s: string): Promise<string> {

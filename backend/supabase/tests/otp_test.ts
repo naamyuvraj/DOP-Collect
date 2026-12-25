@@ -6,13 +6,16 @@
 
 import { assert, assertEquals, assertNotEquals } from "jsr:@std/assert@1";
 import { type Db, newDb } from "./mock_supabase.ts";
-import { BASE_ENV, begin, fetchCalls, load, otpFromWhatsApp, post, sha256Hex } from "./harness.ts";
+import {
+  BASE_ENV, begin, fetchCalls, isWhatsAppSend, load, otpFromWhatsApp, otpInPayload, post, sha256Hex,
+} from "./harness.ts";
 
 const ENV = {
   ...BASE_ENV,
-  MSG91_AUTHKEY: "authkey-test",
-  MSG91_WA_INTEGRATED_NUMBER: "919999999999",
-  MSG91_WA_TEMPLATE_NAME: "otp_template",
+  WHATSAPP_ACCESS_TOKEN: "token-test",
+  WHATSAPP_PHONE_NUMBER_ID: "1234567890",
+  WHATSAPP_TEMPLATE_NAME: "otp_template",
+  WHATSAPP_TEMPLATE_LANG: "en",
 };
 
 const VICTIM_PHONE = "9810000001";
@@ -89,10 +92,8 @@ async function verifyOn(
   assertEquals(send.json.ok, true, `send failed: ${JSON.stringify(send.json)}`);
   // The LAST code sent, not the first — `otpFromWhatsApp` reads the earliest
   // WhatsApp call, and each send replaces the stored code.
-  const call = fetchCalls.slice(before).find((c) => c.url.includes("msg91"))!;
-  // deno-lint-ignore no-explicit-any
-  const code = String((call.body as any).payload.template
-    .to_and_components[0].components.body_1.value);
+  const call = fetchCalls.slice(before).find(isWhatsAppSend)!;
+  const code = otpInPayload(call.body);
   return await post(handler, {
     action: "verify", phone, otp: code, deviceId,
     ...(agentId ? { agentId } : {}),
@@ -572,7 +573,7 @@ Deno.test("admin_send rejects a wrong secret", async () => {
 
 Deno.test("admin actions are unavailable when no secret is configured", async () => {
   // Fails closed. Otherwise the action name alone would be the only thing
-  // between a stranger and a WhatsApp sender on your MSG91 bill.
+  // between a stranger and a WhatsApp sender on your WhatsApp bill.
   const db = adminDb();
   begin(db, { env: ENV });
   const r = await post(handler, { action: "admin_send", phone: ADMIN_PHONE },
@@ -669,4 +670,70 @@ Deno.test("an admin code and an agent code for the SAME number coexist", async (
     action: "verify", phone: ADMIN_PHONE, otp: agentCode, agentId: "AGENT-COEXIST",
   });
   assertEquals(agentVerify.json.ok, true);
+});
+
+// ---------------------------------------------------------------------------
+// Delivery through Meta's WhatsApp Cloud API
+// ---------------------------------------------------------------------------
+
+Deno.test("send posts an AUTHENTICATION template to Meta with the code in body and button", async () => {
+  const db = newDb();
+  begin(db, { env: ENV });
+  const r = await post(handler, { action: "send", phone: VICTIM_PHONE, deviceId: "d1" });
+  assertEquals(r.json.ok, true);
+
+  const sends = fetchCalls.filter(isWhatsAppSend);
+  assertEquals(sends.length, 1);
+  assertEquals(sends[0].url, "https://graph.facebook.com/v27.0/1234567890/messages");
+  // deno-lint-ignore no-explicit-any
+  const b = sends[0].body as any;
+  assertEquals(b.messaging_product, "whatsapp");
+  assertEquals(b.to, "91" + VICTIM_PHONE);
+  assertEquals(b.template.name, "otp_template");
+  assertEquals(b.template.language.code, "en");
+  const [body, button] = b.template.components;
+  assertEquals(body.parameters[0].text, button.parameters[0].text);
+  assertEquals([button.type, button.sub_type, button.index], ["button", "url", "0"]);
+  assertEquals(String(body.parameters[0].text).length, 4);
+
+  // Meta's message id is what gets logged against the request.
+  const log = db.tables.otp_requests.find((x) => x.action === "send");
+  assertEquals([log?.status, log?.req_id], ["ok", "wamid.test"]);
+});
+
+Deno.test("a Meta error is provider_down, logged, and its text never reaches the client", async () => {
+  const db = newDb();
+  begin(db, {
+    env: ENV,
+    reply: () => ({
+      status: 400,
+      json: { error: { code: 132001, message: "Template name does not exist in the translation" } },
+    }),
+  });
+  const r = await post(handler, { action: "send", phone: VICTIM_PHONE, deviceId: "d1" });
+  assertEquals([r.status, r.json.ok, r.json.code], [502, false, "provider_down"]);
+  assertEquals("message" in r.json, false);
+  const log = db.tables.otp_requests.find((x) => x.action === "send");
+  assertEquals(log?.status, "provider_error");
+});
+
+Deno.test("a 200 from Meta without a message id is not treated as sent", async () => {
+  const db = newDb();
+  begin(db, { env: ENV, reply: () => ({ status: 200, json: {} }) });
+  const r = await post(handler, { action: "send", phone: VICTIM_PHONE, deviceId: "d1" });
+  assertEquals(r.json.code, "provider_down");
+});
+
+Deno.test("send is not_configured, and calls nobody, without the WhatsApp secrets", async () => {
+  const saved = Deno.env.get("WHATSAPP_ACCESS_TOKEN");
+  Deno.env.delete("WHATSAPP_ACCESS_TOKEN");
+  try {
+    const db = newDb();
+    begin(db, { env: BASE_ENV });
+    const r = await post(handler, { action: "send", phone: VICTIM_PHONE, deviceId: "d1" });
+    assertEquals([r.status, r.json.code], [503, "not_configured"]);
+    assertEquals(fetchCalls.length, 0);
+  } finally {
+    if (saved) Deno.env.set("WHATSAPP_ACCESS_TOKEN", saved);
+  }
 });

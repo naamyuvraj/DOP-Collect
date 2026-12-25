@@ -95,7 +95,7 @@ export default function Privacy() {
           <b>Razorpay</b> — payment processing (handles all card/UPI data).
         </li>
         <li>
-          <b>MSG91 / WhatsApp</b> — delivering your one-time verification code.
+          <b>Meta (WhatsApp)</b> — delivering your one-time verification code.
         </li>
         <li>
           <b>Groq</b> — powering the optional in-app assistant. In “offline only”

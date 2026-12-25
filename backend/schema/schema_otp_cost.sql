@@ -1,12 +1,12 @@
 -- ============================================================================
--- DOP Collect — MSG91 spend & volume for the admin dashboard's /otp page.
+-- DOP Collect — WhatsApp OTP spend & volume for the admin dashboard's /otp page.
 -- Run AFTER schema_otp.sql. Paste into Supabase → SQL Editor → Run. Re-runnable.
 --
--- There is no per-message price anywhere in our data — MSG91 bills on its own
+-- There is no per-message price anywhere in our data — Meta bills on its own
 -- side and never tells the edge function what a send cost. So spend here is
 -- ALWAYS an estimate: billable messages (which we do count exactly) × a rate
 -- you type in on the dashboard. Treat it as a burn-rate signal, not an invoice;
--- the MSG91 wallet panel on the same page is the authority on what you owe.
+-- the prepaid balance in Meta Billing → Messaging accounts is the authority.
 -- ============================================================================
 
 -- The rate the dashboard multiplies by, plus an optional monthly budget that
@@ -14,14 +14,14 @@
 -- fine — WhatsApp auth templates are well under ₹1 a piece).
 -- monthlyBudget 0 = no budget set, the bar is hidden.
 insert into public.app_config (key, value) values
-  ('otp_cost', '{"currency":"INR","perMessage":0.85,"monthlyBudget":0}'::jsonb)
+  ('otp_cost', '{"currency":"INR","perMessage":0.136,"monthlyBudget":0}'::jsonb)
 on conflict (key) do nothing;
 
 -- Per-day OTP volume. `sent` is the only column that costs money: one row =
--- one WhatsApp template message MSG91 accepted for delivery.
+-- one WhatsApp template message Meta accepted for delivery.
 --
 -- `blocked` is the opposite — sends our own rate limits refused BEFORE calling
--- MSG91, i.e. money not spent. Those rows only exist for requests made after
+-- Meta, i.e. money not spent. Those rows only exist for requests made after
 -- the edge function started logging them (see the logReq calls on the 429
 -- paths in backend/supabase/functions/otp/index.ts); older days read 0 because nothing
 -- recorded them, not because nothing was blocked.
@@ -30,7 +30,7 @@ on conflict (key) do nothing;
 -- bare date_trunc would bucket on the session timezone — UTC on Supabase — and
 -- put every send between midnight and 5:30am IST on the previous day. The
 -- dashboard's JS fallback shifts by the same +05:30, so the two paths agree.
--- `admin_send` is in the billable set because MSG91 charges for it exactly the
+-- `admin_send` is in the billable set because Meta charges for it exactly the
 -- same as an agent's code — it is a WhatsApp template message either way. Left
 -- out, the spend bar quietly under-reports every admin login. It is ALSO broken
 -- out as `admin_sent` (appended last; `create or replace view` can only add

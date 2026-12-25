@@ -172,7 +172,7 @@ Mostly about making portal sync reliable and saving the agent time:
   - Login needs the admin ID plus a **WhatsApp OTP**.
   - Sessions are revocable and last 7 days (`sessionEpoch.ts`).
   - One gate covers every route: origin check, rate limit, headers (`guard.ts`).
-  - Admin OTPs are counted in the MSG91 cost view, since they are billable.
+  - Admin OTPs are counted in the WhatsApp OTP cost view, since they are billable.
 - It is Next.js 14 on Vercel. The service-role key is server-side only.
 
 ---
@@ -192,7 +192,7 @@ Desktop web (Flutter) ──┤                       │     service_role, serv
 
    Portal creds + DOP sessions: phone Keystore / WebView only. Never uploaded.
    Groq: via the `groq` edge fn (keys in app_keys), not in the APK.
-   OTA: Shorebird patches. Payments: Razorpay. OTP: MSG91 (WhatsApp).
+   OTA: Shorebird patches. Payments: Razorpay. OTP: WhatsApp via Meta Cloud API.
 ```
 
 | Function | Job |

@@ -1,11 +1,12 @@
-// MSG91 OTP volume + spend.
+// WhatsApp OTP volume + spend (Meta Cloud API).
 //
 // Every WhatsApp OTP the `otp` edge function sends leaves a row in
 // otp_requests, so we can count billable messages exactly. What we CANNOT
-// count is what they cost: MSG91 bills on its own side and the send API tells
-// us nothing about price. So spend on this page is always `sent × the rate you
-// typed into app_config.otp_cost` — a burn-rate estimate. The wallet balance
-// pulled from MSG91 (see msg91Balance) is the only authoritative money figure.
+// count is what they cost: Meta bills on its own side (per DELIVERED message)
+// and the send API tells us nothing about price. So spend on this page is
+// always `sent × the rate you typed into app_config.otp_cost` — a burn-rate
+// estimate. The prepaid balance in Meta Billing → Messaging accounts is the
+// only authoritative money figure.
 //
 // Reads prefer the v_otp_* views but fall back to aggregating raw otp_requests
 // in JS, so the page works before backend/schema/schema_otp_cost.sql has been run.
@@ -13,9 +14,9 @@ import { admin, dbConfigured } from "./supabase";
 
 export type OtpDay = {
   day: string;
-  sent: number;          // billable — MSG91 accepted a WhatsApp template message
-  failed: number;        // we called MSG91 and it errored
-  blocked: number;       // our rate limits refused it before calling MSG91
+  sent: number;          // billable — Meta accepted a WhatsApp template message
+  failed: number;        // we called Meta and it errored
+  blocked: number;       // our rate limits refused it before calling Meta
   verified: number;
   verify_failed: number;
   phones: number;
@@ -31,7 +32,8 @@ export type OtpPhone = {
 export type OtpCost = { currency: string; perMessage: number; monthlyBudget: number };
 export type OtpWindow = { sent: number; failed: number; blocked: number; verified: number };
 
-export const DEFAULT_COST: OtpCost = { currency: "INR", perMessage: 0.85, monthlyBudget: 0 };
+// Meta India AUTHENTICATION rate (₹0.115, card effective 1 Oct 2026) + 18% GST.
+export const DEFAULT_COST: OtpCost = { currency: "INR", perMessage: 0.136, monthlyBudget: 0 };
 
 // Everyone who uses this runs on IST, so a "day" here is an IST calendar day.
 // v_otp_daily buckets the same way (`at time zone 'Asia/Kolkata'`); if these two
@@ -54,7 +56,7 @@ function foldRaw(rows: { action: string; status: string; created_at: string; pho
       d = { day, sent: 0, failed: 0, blocked: 0, verified: 0, verify_failed: 0, phones: 0, _phones: new Set() };
       byDay.set(day, d);
     }
-    // admin_send is billable — MSG91 charges the same for an admin login code as
+    // admin_send is billable — Meta charges the same for an admin login code as
     // for an agent's. Excluded, the spend bar under-reports every admin login.
     const isSend =
       r.action === "send" || r.action === "resend" || r.action === "admin_send";
@@ -170,40 +172,4 @@ export async function getVerifiedAccounts(): Promise<number> {
     .from("accounts")
     .select("id", { count: "exact", head: true });
   return count || 0;
-}
-
-/**
- * MSG91's own wallet, straight from their control API. Optional: it needs
- * MSG91_AUTHKEY in the dashboard's env (the same key the edge function holds as
- * a Supabase secret). Without it — or if MSG91 is slow or changes the endpoint
- * — the page just hides the panel rather than failing, because every other
- * number here comes from our own database and stands on its own.
- */
-export async function msg91Balance(): Promise<Record<string, string> | null> {
-  const authkey = process.env.MSG91_AUTHKEY;
-  if (!authkey) return null;
-  try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 6000);
-    const r = await fetch(
-      `https://control.msg91.com/api/balance.php?authkey=${encodeURIComponent(authkey)}&type=4`,
-      { signal: ctl.signal, cache: "no-store" }
-    );
-    clearTimeout(t);
-    if (!r.ok) return null;
-    const text = (await r.text()).trim();
-    // Documented shape is {"SMS":"0.19","VOICE":"0.00","MSG91":"0.19"}, but the
-    // endpoint is old enough that a bare number is possible. Accept both.
-    try {
-      const j = JSON.parse(text);
-      if (j && typeof j === "object") {
-        const out: Record<string, string> = {};
-        for (const [k, v] of Object.entries(j)) out[k] = String(v);
-        return out;
-      }
-    } catch { /* not JSON — fall through */ }
-    return Number.isFinite(Number(text)) ? { Balance: text } : null;
-  } catch {
-    return null;
-  }
 }

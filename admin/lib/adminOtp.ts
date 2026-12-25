@@ -3,7 +3,7 @@
  * second factor.
  *
  * The code itself is generated, stored, hashed, expired and attempt-capped in
- * the edge function, because that is where the MSG91 auth key already lives and
+ * the edge function, because that is where the WhatsApp token already lives and
  * where all of that is already written and tested. This file only asks.
  *
  * Server-side only. `ADMIN_OTP_SECRET` must never reach the browser.
@@ -74,7 +74,7 @@ export function phoneHint(): string {
  *
  * The phone field is a confirmation, not a choice. Without this check anyone
  * past the Admin ID could send WhatsApp codes to any number — someone else's
- * handset, on your MSG91 bill — and could point the second factor at a phone
+ * handset, on your WhatsApp bill — and could point the second factor at a phone
  * they control, which would make it no factor at all.
  */
 export function phoneMatches(typed: string): boolean {
