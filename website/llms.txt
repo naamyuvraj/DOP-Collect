@@ -8,8 +8,8 @@
 - Platforms: Android 8.0+, Windows 10/11 and web.
 - Portal sync: pulls account balances from dopagent.indiapost.gov.in in one tap. The DOP portal captcha is read on the phone, so the agent does not type it.
 - Due dates: splits dues by fortnight (1st half: 1st–15th, 2nd half: 16th–end of month).
-- Freeze alerts: flags RD accounts 4–5 months overdue, before 6 missed installments discontinue the account.
-- Deposit lists: groups collected RD installments into lists of up to ₹20,000.
+- Freeze alerts: lists RD accounts that are falling behind ("Freezing soon"), so the agent can collect before 6 missed installments discontinue the account.
+- Deposit lists: a cash list on the DOP agent portal holds up to ₹20,000 and 15 accounts (cheque lists: 15 accounts, no rupee limit). DOP Collect packs installments into the fewest lists and can create them all on the portal in one login, saving each list's E-Banking reference.
 - Digital khata bahi: daily and monthly collections, customer history and cash handover calendar. Works without internet; portal sync and list submission need internet.
 - Receipts: sends a payment receipt to the depositor on WhatsApp in Hindi or English.
 - Schemes covered: Recurring Deposit (RD), Time Deposit (TD), Monthly Income Scheme (MIS), Senior Citizen Savings Scheme (SCSS), Public Provident Fund (PPF) and Sukanya Samriddhi Yojana (SSY).
@@ -20,9 +20,20 @@
 - Free during the pilot for agents in Maharashtra. No card needed.
 - After the pilot: Basic ₹149/month (up to 300 accounts), Standard ₹299/month (301–800 accounts), Pro ₹499/month (more than 800 accounts). Yearly plans give 2 months free (₹1,499, ₹2,999, ₹4,999).
 
+## Agent rules DOP Collect follows
+
+- RD default fee: ₹1 per ₹100 of the monthly deposit, for each month missed.
+- RD advance rebate: ₹4 per ₹100 for 6 or more installments paid in advance; ₹10 per ₹100 for 12.
+- RD maturity: quarterly compounding. At 6.7% (rate for July–September 2026), ₹1,000 a month for 5 years matures to about ₹71,366. Rates are revised every quarter; confirm on indiapost.gov.in.
+
 ## Pages
 
 - [Home](https://dopcollect.in/): features, how it works, time-saved calculator, pricing and FAQ
+- [हिन्दी (Hindi)](https://dopcollect.in/hi): the product in Hindi
+- [Post Office RD Calculator](https://dopcollect.in/post-office-rd-calculator): RD, TD, MIS, SCSS, NSC and PPF maturity, RD maturity table, default fee and rebate
+- [Guides](https://dopcollect.in/guides): guides for India Post agents
+- [RD deposit list rules](https://dopcollect.in/guides/rd-deposit-list): ₹20,000 cash limit, 15 accounts per list, fee and rebate, step-by-step method
+- [DOP agent portal login and sync](https://dopcollect.in/guides/dop-agent-portal-login): logging in to dopagent.indiapost.gov.in, captcha problems, one-tap sync
 - [About](https://dopcollect.in/about): DEEE Solutions, the team behind DOP Collect
 - [Contact and pilot access](https://dopcollect.in/contact): request a demo or join the free pilot
 - [Privacy policy](https://dopcollect.in/privacy): how customer data and DOP logins are protected
@@ -32,4 +43,4 @@
 
 - Company: DEEE Solutions, Porwal Road, Lohegaon, Pune, Maharashtra 411047, India
 - Email: hello@deee.in
-- Phone and WhatsApp: +91 81023 00528
+- Phone and WhatsApp: +91 91534 71582

@@ -9,6 +9,7 @@
   <meta name="description" content="RD collection app for India Post MPKBY & SAS agents. 1-tap sync with the DOP agent portal, digital khata, freeze alerts and ₹20,000 lot lists. Works offline.">
   <link rel="canonical" href="https://dopcollect.in/">
   <link rel="alternate" hreflang="en-IN" href="https://dopcollect.in/">
+  <link rel="alternate" hreflang="hi-IN" href="https://dopcollect.in/hi">
   <link rel="alternate" hreflang="x-default" href="https://dopcollect.in/">
 
   <!-- Search Engine Crawlers & Geo Targeting -->
@@ -48,7 +49,7 @@
 
   <!-- Favicon & Touch Icons -->
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="apple-touch-icon" href="assets/logo.png">
+  <link rel="apple-touch-icon" href="/assets/icon-180.png">
 
   <!-- Comprehensive Structured Data (Schema.org JSON-LD Graph for Google Rich Snippets) -->
   <script type="application/ld+json">
@@ -62,7 +63,7 @@
       "url": "https://dopcollect.in",
       "logo": "https://dopcollect.in/assets/logo.png",
       "email": "hello@deee.in",
-      "telephone": "+91-8102300528",
+      "telephone": "+91-9153471582",
       "address": {
         "@type": "PostalAddress",
         "streetAddress": "Porwal Road, Lohegaon",
@@ -77,7 +78,7 @@
       ],
       "contactPoint": {
         "@type": "ContactPoint",
-        "telephone": "+91-8102300528",
+        "telephone": "+91-9153471582",
         "email": "hello@deee.in",
         "contactType": "customer support",
         "areaServed": "IN",
@@ -296,7 +297,7 @@
           "name": "How does DOP Collect pack ₹20,000 cash lots according to India Post postal rules?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "On the DOP agent portal, a cash list (schedule) is limited to ₹20,000 and a maximum of 50 accounts. DOP Collect's knapsack lot optimization engine automatically groups collected RD installments into compliant ₹20,000 batches, verifies ASLAAS-5 numbers, computes advance rebates and default penalties, and exports clean printable draft schedules."
+            "text": "On the DOP agent portal, a cash list (schedule) is limited to ₹20,000 and a maximum of 15 accounts. DOP Collect's knapsack lot optimization engine automatically groups collected RD installments into compliant ₹20,000 batches, verifies ASLAAS-5 numbers, computes advance rebates and default penalties, and exports clean printable draft schedules."
           }
         },
         {
@@ -395,11 +396,9 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#171C22">
 
-  <!-- Resource Hints & Parallel Font Loading (Zero-Waterfall FCP/LCP) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=3.5.5">
+  <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=3.6.0">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="DOP Collect summary for AI assistants">
 </head>
 <body>
@@ -409,10 +408,10 @@
     <div id="scroll-progress-bar" class="scroll-progress-bar" aria-hidden="true"></div>
     <div class="container">
       <nav class="nav-wrapper">
-        <a href="/" class="brand-logo" aria-label="DOP Collect Homepage">
+        <a href="/" class="brand-logo">
           <div class="brand-icon">
             <picture>
-              <source srcset="assets/logo.webp" type="image/webp">
+              <source srcset="assets/logo-64.webp" type="image/webp">
               <img src="assets/logo.png" alt="DOP Collect Logo" width="32" height="32" fetchpriority="high" decoding="async">
             </picture>
           </div>
@@ -434,7 +433,7 @@
           <li><a href="#contact" class="nav-link">Contact</a></li>
           <li class="mobile-menu-cta-item">
             <button class="btn btn-accent btn-sm mobile-menu-cta-btn" data-open-demo>Request Free Pilot Access</button>
-            <a href="https://wa.me/918102300528?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20interested%20in%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm mobile-menu-wa-btn">
+            <a href="https://wa.me/919153471582?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20interested%20in%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm mobile-menu-wa-btn">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.668-.699c.969.54 1.76.818 2.79.818 3.18 0 5.766-2.587 5.767-5.766.001-3.182-2.585-5.768-5.765-5.768zm0 10.375c-.971 0-1.745-.27-2.557-.741l-.183-.107-1.574.412.42-1.534-.117-.187c-.521-.832-.82-1.636-.82-2.452 0-2.539 2.065-4.605 4.606-4.605 2.54 0 4.605 2.066 4.605 4.605 0 2.54-2.065 4.609-4.606 4.609z"/></svg>
               <span>Chat on WhatsApp</span>
             </a>
@@ -512,7 +511,7 @@
           </div>
 
           <div class="hero-ctas">
-            <a href="https://wa.me/918102300528?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20interested%20in%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-lg hero-cta-wa">
+            <a href="https://wa.me/919153471582?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20interested%20in%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-lg hero-cta-wa">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.668-.699c.969.54 1.76.818 2.79.818 3.18 0 5.766-2.587 5.767-5.766.001-3.182-2.585-5.768-5.765-5.768zm0 10.375c-.971 0-1.745-.27-2.557-.741l-.183-.107-1.574.412.42-1.534-.117-.187c-.521-.832-.82-1.636-.82-2.452 0-2.539 2.065-4.605 4.606-4.605 2.54 0 4.605 2.066 4.605 4.605 0 2.54-2.065 4.609-4.606 4.609z"/>
               </svg>
@@ -571,13 +570,13 @@
             <div class="handset-viewport-container app-shots-container">
               <!-- Real app screens (Flutter build, sample data). The auto-demo steps through them. -->
               <div class="app-shots" id="app-shots">
-                <img class="app-shot active" data-step="0" src="assets/app/01-home.webp?v=2" alt="DOP Collect app home screen: monthly book hidden for privacy, 1st-half collection and defaulters" width="390" height="844" decoding="async" fetchpriority="high">
-                <img class="app-shot" data-step="1" src="assets/app/02-balance.webp?v=2" alt="Monthly book balance shown after tapping the eye icon" width="390" height="844" decoding="async" loading="lazy">
-                <img class="app-shot" data-step="2" src="assets/app/03-second-half.webp?v=2" alt="Collection panel switched to 2nd-half dues" width="390" height="844" decoding="async" loading="lazy">
-                <img class="app-shot" data-step="3" src="assets/app/04-pending-list.webp?v=2" alt="List of 1st-half pending RD accounts with due dates" width="390" height="844" decoding="async" loading="lazy">
-                <img class="app-shot" data-step="4" src="assets/app/05-account.webp?v=2" alt="RD account detail with maturity amount, months paid and ASLAAS number" width="390" height="844" decoding="async" loading="lazy">
-                <img class="app-shot" data-step="5" src="assets/app/06-collect.webp?v=2" alt="Collect screen with today's customers to collect from" width="390" height="844" decoding="async" loading="lazy">
-                <img class="app-shot" data-step="6" src="assets/app/07-collected.webp?v=2" alt="₹50 recorded in the bag after tapping a customer" width="390" height="844" decoding="async" loading="lazy">
+                <img class="app-shot active" data-step="0" src="assets/app/01-home-390.webp" srcset="assets/app/01-home-390.webp 390w, assets/app/01-home.webp?v=2 780w" sizes="(max-width: 480px) 260px, 300px" alt="DOP Collect app home screen: monthly book hidden for privacy, 1st-half collection and defaulters" width="390" height="844" decoding="async" fetchpriority="high">
+                <img class="app-shot" data-step="1" src="assets/app/02-balance-390.webp" srcset="assets/app/02-balance-390.webp 390w, assets/app/02-balance.webp?v=2 780w" sizes="(max-width: 480px) 260px, 300px" alt="Monthly book balance shown after tapping the eye icon" width="390" height="844" decoding="async" loading="lazy">
+                <img class="app-shot" data-step="2" src="assets/app/03-second-half-390.webp" srcset="assets/app/03-second-half-390.webp 390w, assets/app/03-second-half.webp?v=2 780w" sizes="(max-width: 480px) 260px, 300px" alt="Collection panel switched to 2nd-half dues" width="390" height="844" decoding="async" loading="lazy">
+                <img class="app-shot" data-step="3" src="assets/app/04-pending-list-390.webp" srcset="assets/app/04-pending-list-390.webp 390w, assets/app/04-pending-list.webp?v=2 780w" sizes="(max-width: 480px) 260px, 300px" alt="List of 1st-half pending RD accounts with due dates" width="390" height="844" decoding="async" loading="lazy">
+                <img class="app-shot" data-step="4" src="assets/app/05-account-390.webp" srcset="assets/app/05-account-390.webp 390w, assets/app/05-account.webp?v=2 780w" sizes="(max-width: 480px) 260px, 300px" alt="RD account detail with maturity amount, months paid and ASLAAS number" width="390" height="844" decoding="async" loading="lazy">
+                <img class="app-shot" data-step="5" src="assets/app/06-collect-390.webp" srcset="assets/app/06-collect-390.webp 390w, assets/app/06-collect.webp?v=2 780w" sizes="(max-width: 480px) 260px, 300px" alt="Collect screen with today's customers to collect from" width="390" height="844" decoding="async" loading="lazy">
+                <img class="app-shot" data-step="6" src="assets/app/07-collected-390.webp" srcset="assets/app/07-collected-390.webp 390w, assets/app/07-collected.webp?v=2 780w" sizes="(max-width: 480px) 260px, 300px" alt="₹50 recorded in the bag after tapping a customer" width="390" height="844" decoding="async" loading="lazy">
               </div>
             </div>
 
@@ -723,7 +722,7 @@
           </div>
           <h3>MPKBY & SAS Agency Compliance & Lot Automation</h3>
           <p>
-            Follows the portal's list limits. Automatically packs collected cash into legal ₹20,000 lots (maximum 50 accounts), auto-verifies ASLAAS-5 numbers, computes advance rebates and default fines, and activates Freeze Warning Radar before 6-month defaults lock accounts.
+            Follows the portal's list limits. Automatically packs collected cash into legal ₹20,000 lots (maximum 15 accounts), auto-verifies ASLAAS-5 numbers, computes advance rebates and default fines, and activates Freeze Warning Radar before 6-month defaults lock accounts.
           </p>
           <div class="ecosystem-tags-row">
             <span class="ecosystem-tag-item">₹20,000 Cash Batch Limit</span>
@@ -753,7 +752,7 @@
             <div class="khata-feature-item">
               <div class="khata-feature-icon">📅</div>
               <div class="khata-feature-text">
-                <h4>Day-by-Day Collection Calendar</h4>
+                <h3>Day-by-Day Collection Calendar</h3>
                 <p>Designed for daily and weekly payers. If a shopkeeper gives ₹100 every two days toward their ₹2,000 RD installment, each visit is stamped on the calendar grid with one tap.</p>
               </div>
             </div>
@@ -761,7 +760,7 @@
             <div class="khata-feature-item">
               <div class="khata-feature-icon">∑</div>
               <div class="khata-feature-text">
-                <h4>Deterministic Sum (Never Disagrees)</h4>
+                <h3>Deterministic Sum (Never Disagrees)</h3>
                 <p>The monthly total is a programmatic SUM over the recorded visit dates beneath it. The total and its entries can never disagree—unlike handwritten diary columns.</p>
               </div>
             </div>
@@ -769,7 +768,7 @@
             <div class="khata-feature-item">
               <div class="khata-feature-icon">📈</div>
               <div class="khata-feature-text">
-                <h4>60-Month RD Maturity Progress</h4>
+                <h3>60-Month RD Maturity Progress</h3>
                 <p>Shows depositors their real-time progress: "Paid 14 of 60 months (23%) · Guaranteed Maturity: ₹1,78,410 at 6.7% p.a." Builds trust with your depositors.</p>
               </div>
             </div>
@@ -777,7 +776,7 @@
             <div class="khata-feature-item">
               <div class="khata-feature-icon">🔒</div>
               <div class="khata-feature-text">
-                <h4>Offline-First with Encrypted Backup</h4>
+                <h3>Offline-First with Encrypted Backup</h3>
                 <p>Works in basements and rural areas with zero mobile signal. Back up your complete Khata anytime to a password-protected, encrypted <code>.dopbackup</code> file.</p>
               </div>
             </div>
@@ -943,7 +942,7 @@
             </svg>
           </div>
           <h3 class="feature-title">4. One-Tap ₹20k Lots</h3>
-          <p class="feature-desc">Auto-packs paid and due accounts into ready ₹20,000 cash deposit lots (max 50 accounts). Validates ASLAAS numbers, calculates advance rebates and default fines, and prepares the batch for the counter.</p>
+          <p class="feature-desc">Auto-packs paid and due accounts into ready ₹20,000 cash deposit lots (max 15 accounts). Validates ASLAAS numbers, calculates advance rebates and default fines, and prepares the batch for the counter.</p>
           <div style="margin: 12px 0 6px;">
             <button class="btn btn-sm btn-outline interactive-card-btn" onclick="openLotPackerModal()">
               <span>📦 Test ₹20k Lot Auto-Packer</span>
@@ -1160,7 +1159,7 @@
               </svg>
             </div>
             <div class="security-details">
-              <h4>Your customer book is encrypted and backed up privately.</h4>
+              <h3>Your customer book is encrypted and backed up privately.</h3>
               <p>Your customers' names, passbook numbers and balances are saved on your phone in a locked (encrypted) file, and backed up to your own private cloud space so your phone and computer stay in sync. Only your account can open it. You can record your whole round without internet.</p>
             </div>
           </div>
@@ -1173,7 +1172,7 @@
               </svg>
             </div>
             <div class="security-details">
-              <h4>The assistant never sees customer names.</h4>
+              <h3>The assistant never sees customer names.</h3>
               <p>The assistant answers on your phone. If it ever needs help from our server, names and account numbers are removed first.</p>
             </div>
           </div>
@@ -1188,7 +1187,7 @@
               </svg>
             </div>
             <div class="security-details">
-              <h4>Hardware-backed encryption on the phone.</h4>
+              <h3>Hardware-backed encryption on the phone.</h3>
               <p>Your DOP portal Agent ID and password are kept in your phone's secure lock (Android Keystore). They are never sent to us or anyone else.</p>
             </div>
           </div>
@@ -1202,7 +1201,7 @@
               </svg>
             </div>
             <div class="security-details">
-              <h4>You own your data. Export or delete it any time.</h4>
+              <h3>You own your data. Export or delete it any time.</h3>
               <p>As India's data protection law (DPDP Act 2023) requires, you can take a locked backup of your khata at any time, or delete your account in one tap.</p>
             </div>
           </div>
@@ -1217,7 +1216,7 @@
       <div class="section-head">
         <span class="pill section-tag">Deterministic Math</span>
         <h2>India Post Scheme Interest Calculator</h2>
-        <p class="lead">Check maturity amounts for any scheme. The app uses the same calculation.</p>
+        <p class="lead">Check maturity amounts for any scheme. The app uses the same calculation. <a href="/post-office-rd-calculator" style="text-decoration:underline; text-underline-offset:2px;">Open the full RD calculator and maturity table →</a></p>
       </div>
 
       <div class="calc-box">
@@ -1345,8 +1344,8 @@
         <h3>What agents say</h3>
         <p class="testimonials-hint">Swipe to read more →</p>
       </div>
-      <div class="testimonials-row" role="list">
-        <figure class="tm-card tm-dark" role="listitem">
+      <div class="testimonials-row">
+        <figure class="tm-card tm-dark">
           <div class="tm-quote-mark" aria-hidden="true">“</div>
           <blockquote class="tm-text">
             Pehle mahine ke aakhir mein list banane mein 2–3 raat lag jaati thi. Ab ek baar sync karta hoon aur ₹20,000 ki list app khud bana deta hai. Calculator uthane ki zarurat hi nahi padti.
@@ -1357,7 +1356,7 @@
           </figcaption>
         </figure>
 
-        <figure class="tm-card tm-light" role="listitem">
+        <figure class="tm-card tm-light">
           <div class="tm-quote-mark" aria-hidden="true">“</div>
           <blockquote class="tm-text">
             Many of my ladies pay ₹100 or ₹200 at a time. In my diary the month total never matched. Now I tap the date, the total is always right, and I send the receipt on WhatsApp right there at their door.
@@ -1368,7 +1367,7 @@
           </figcaption>
         </figure>
 
-        <figure class="tm-card tm-accent" role="listitem">
+        <figure class="tm-card tm-accent">
           <div class="tm-quote-mark" aria-hidden="true">“</div>
           <blockquote class="tm-text">
             I am not very good with mobile, but it was set up in ten minutes. Every morning I see who is due and who is near 6 months. This year I saved accounts that I would have lost earlier.
@@ -1569,7 +1568,7 @@
             <span class="faq-icon">+</span>
           </div>
           <div class="faq-answer">
-            On the DOP agent portal, a cash list (schedule) is limited to ₹20,000 and a maximum of 50 accounts. DOP Collect's knapsack lot optimization engine automatically groups collected RD installments into compliant ₹20,000 batches, verifies ASLAAS-5 numbers, computes advance rebates and default penalties, and exports clean printable draft schedules.
+            On the DOP agent portal, a cash list (schedule) is limited to ₹20,000 and a maximum of 15 accounts. DOP Collect's knapsack lot optimization engine automatically groups collected RD installments into compliant ₹20,000 batches, verifies ASLAAS-5 numbers, computes advance rebates and default penalties, and exports clean printable draft schedules. <a href="/guides/rd-deposit-list" style="text-decoration:underline;">Read the full list rules →</a>
           </div>
         </div>
 
@@ -1662,13 +1661,13 @@
               </svg>
             </div>
             <div class="channel-info">
-              <h4>Direct Agent WhatsApp</h4>
+              <h3>Direct Agent WhatsApp</h3>
               <p>Chat directly with our team for instant APK download & onboarding.</p>
-              <a href="https://wa.me/918102300528?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20and%20want%20to%20try%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="margin-top:8px;">
-                Chat on WhatsApp (+91 81023 00528)
+              <a href="https://wa.me/919153471582?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20and%20want%20to%20try%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm" style="margin-top:8px;">
+                Chat on WhatsApp (+91 91534 71582)
               </a>
-              <a href="tel:+918102300528" class="btn btn-outline btn-sm" style="margin-top:8px;">
-                📞 Call +91 81023 00528
+              <a href="tel:+919153471582" class="btn btn-outline btn-sm" style="margin-top:8px;">
+                📞 Call +91 91534 71582
               </a>
             </div>
           </div>
@@ -1681,7 +1680,7 @@
               </svg>
             </div>
             <div class="channel-info">
-              <h4>Official Communications</h4>
+              <h3>Official Communications</h3>
               <p>Direct inquiries: <a href="mailto:hello@deee.in" style="color:var(--blue); font-weight:600;">hello@deee.in</a> or <a href="mailto:yuvraj@deee.in" style="color:var(--blue); font-weight:600;">yuvraj@deee.in</a></p>
             </div>
           </div>
@@ -1694,7 +1693,7 @@
               </svg>
             </div>
             <div class="channel-info">
-              <h4>Registered Office</h4>
+              <h3>Registered Office</h3>
               <p>DEEE Solutions, Porwal Road, Lohegaon, Pune, Maharashtra 411047, India</p>
             </div>
           </div>
@@ -1765,7 +1764,7 @@
         <div class="footer-brand-col">
           <div class="footer-brand-title">
             <picture>
-              <source srcset="assets/logo.webp" type="image/webp">
+              <source srcset="assets/logo-64.webp" type="image/webp">
               <img src="assets/logo.png" alt="DOP Collect Logo" width="28" height="28" loading="lazy" decoding="async" style="background:#FFFFFF; border-radius:4px; padding:2px;">
             </picture>
             <span>DOP Collect</span>
@@ -1777,8 +1776,8 @@
             DEEE Solutions<br>
             Porwal Road, Lohegaon, Pune, Maharashtra 411047, India<br>
             Email: <a href="mailto:hello@deee.in" style="color:#EDF751;">hello@deee.in</a><br>
-            WhatsApp Support: <a href="https://wa.me/918102300528" style="color:#25D366;">+91 81023 00528</a><br>
-            Call: <a href="tel:+918102300528" style="color:#EDF751;">+91 81023 00528</a>
+            WhatsApp Support: <a href="https://wa.me/919153471582" style="color:#25D366;">+91 91534 71582</a><br>
+            Call: <a href="tel:+919153471582" style="color:#EDF751;">+91 91534 71582</a>
           </p>
         </div>
 
@@ -1787,9 +1786,19 @@
           <ul class="footer-links">
             <li><a href="#features" class="footer-link">Features</a></li>
             <li><a href="#how-it-works" class="footer-link">How it works</a></li>
-            <li><a href="#calculator" class="footer-link">RD Calculator</a></li>
+            <li><a href="/hi" class="footer-link" lang="hi">हिन्दी में देखें</a></li>
             <li><a href="#pricing" class="footer-link">Pricing</a></li>
             <li><a href="#faq" class="footer-link">FAQ</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Free tools &amp; guides</h4>
+          <ul class="footer-links">
+            <li><a href="/post-office-rd-calculator" class="footer-link">Post Office RD Calculator</a></li>
+            <li><a href="/guides/rd-deposit-list" class="footer-link">RD deposit list rules</a></li>
+            <li><a href="/guides/dop-agent-portal-login" class="footer-link">DOP agent portal login help</a></li>
+            <li><a href="/guides" class="footer-link">All guides</a></li>
           </ul>
         </div>
 
@@ -1814,7 +1823,7 @@
   </footer>
 
   <!-- Floating WhatsApp CTA Button with Live Online Dot -->
-  <a href="https://wa.me/918102300528?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20interested%20in%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="fab-whatsapp" aria-label="Chat with DOP Collect team on WhatsApp">
+  <a href="https://wa.me/919153471582?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20interested%20in%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="fab-whatsapp" aria-label="Agent WhatsApp: chat with the DOP Collect team">
     <span class="live-pulse" style="width:8px; height:8px; background:#25D366; box-shadow:0 0 6px #25D366;"></span>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
       <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.668-.699c.969.54 1.76.818 2.79.818 3.18 0 5.766-2.587 5.767-5.766.001-3.182-2.585-5.768-5.765-5.768zm0 10.375c-.971 0-1.745-.27-2.557-.741l-.183-.107-1.574.412.42-1.534-.117-.187c-.521-.832-.82-1.636-.82-2.452 0-2.539 2.065-4.605 4.606-4.605 2.54 0 4.605 2.066 4.605 4.605 0 2.54-2.065 4.609-4.606 4.609z"/>
@@ -1958,7 +1967,7 @@
       </div>
       <h3 id="lot-modal-title" style="margin: 8px 0 4px;">₹20,000 Cash Lot Optimizer</h3>
       <p style="font-size:0.88rem; color:var(--ink-muted); margin-bottom:14px;">
-        India Post strictly caps cash deposit batches at ₹20,000 (max 50 accounts). See how our knapsack optimizer packs pending accounts into a legal lot in milliseconds.
+        India Post strictly caps cash deposit batches at ₹20,000 (max 15 accounts). See how our knapsack optimizer packs pending accounts into a legal lot in milliseconds.
       </p>
 
       <div class="lot-packer-rig">
@@ -2016,6 +2025,6 @@
     </div>
   </div>
 
-  <script src="script.js?v=3.5.5" defer></script>
+  <script src="script.js?v=3.6.0" defer></script>
 </body>
 </html>

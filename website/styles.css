@@ -1,3 +1,53 @@
+/* Self-hosted fonts (latin + latin-ext; ₹ U+20B9 lives in latin-ext). Variable weights. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(/assets/fonts/inter-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(/assets/fonts/inter-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(/assets/fonts/jetbrains-mono-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(/assets/fonts/jetbrains-mono-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url(/assets/fonts/plus-jakarta-sans-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url(/assets/fonts/plus-jakarta-sans-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* ==========================================================================
    DOP COLLECT / DEEE SOLUTIONS — DESIGN SYSTEM & STYLESHEET
    Aesthetics: Three-Tone High-Precision Financial Software
@@ -2420,7 +2470,7 @@ p {
   margin-top: 2px;
 }
 
-.khata-feature-text h4 {
+.khata-feature-text h3, .khata-feature-text h4 {
   font-size: 1.05rem;
   margin-bottom: 3px;
 }
@@ -3089,7 +3139,7 @@ p {
   flex-shrink: 0;
 }
 
-.security-details h4 {
+.security-details h3, .security-details h4 {
   font-size: 1.05rem;
   margin-bottom: 4px;
   color: var(--ink);
@@ -3544,7 +3594,7 @@ p {
   color: #FFFFFF;
 }
 
-.channel-info h4 {
+.channel-info h3, .channel-info h4 {
   font-size: 1rem;
   margin-bottom: 2px;
 }
@@ -5383,7 +5433,7 @@ p {
 .pricing-grid-3 .pricing-cost .price-period { font-size: 1rem; font-weight: 600; }
 
 /* Footer: brand + 2 link columns */
-.footer-top { grid-template-columns: 1.6fr 1fr 1fr; }
+.footer-top { grid-template-columns: 1.5fr 1fr 1.2fr 1fr; }
 @media (max-width: 768px) { .footer-top { grid-template-columns: repeat(2, minmax(0, 1fr)); } .footer-top > :first-child { grid-column: 1 / -1; } }
 
 /* Privacy page: cards like the app's Privacy & Safety screen */
@@ -5402,3 +5452,78 @@ p {
   outline-offset: 2px;
   border-radius: 8px;
 }
+
+/* ==========================================================================
+   Accessibility: WCAG AA contrast (Lighthouse audit, Dec 2026)
+   ========================================================================== */
+.pill-green, .month-sum-tag, .cal-day-cell span, #khata-tenure-maturity,
+.tm-light .tm-avatar, .tm-avatar { color: #046C4E !important; }
+.pill-red, .problem-num { color: #B91C1C !important; }
+.btn-whatsapp, .hero-cta-wa, .calc-actions-row .btn-whatsapp,
+.channel-info .btn-whatsapp, .mobile-menu-wa-btn, .fab-whatsapp { color: #0B3B24 !important; }
+.btn-whatsapp svg, .hero-cta-wa svg { fill: currentColor; }
+.roi-metric-lbl { color: #9AA4B0 !important; }
+.roi-slider-ticks span { color: #94A3B8 !important; }
+.pricing-card .price-period { color: #9AA4B0 !important; }
+.site-footer .footer-address, .site-footer .footer-bottom, .site-footer .footer-bottom div { color: #8C99A8 !important; }
+.footer-address a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ==========================================================================
+   Content pages: calculator, guides, Hindi page (Dec 2026)
+   ========================================================================== */
+.footer-col .footer-heading {
+  font-size: 0.88rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.08em; color: #EDF751; margin: 0 0 16px;
+}
+.breadcrumbs { font-size: 0.9rem; color: var(--ink-muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.breadcrumbs a { color: var(--ink-muted); text-decoration: underline; text-underline-offset: 2px; }
+.breadcrumbs [aria-current] { color: var(--ink); font-weight: 600; }
+.page-updated { color: #9AA5B3; margin-top: 8px; font-size: 0.92rem; }
+.lead-para { font-size: 1.15rem; line-height: 1.7; color: var(--ink-muted); margin: 0; }
+.legal-article .privacy-card h2 { border-bottom: 0; padding-bottom: 0; margin-top: 0; }
+.legal-article .privacy-card p { line-height: 1.7; margin: 0 0 10px; }
+.legal-article .privacy-card a:not(.btn) { color: #046C4E; text-decoration: underline; text-underline-offset: 2px; }
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 6px 0 10px; }
+.content-table { width: 100%; border-collapse: collapse; font-size: 0.98rem; min-width: 420px; }
+.content-table th, .content-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.content-table th { background: #F4F7EA; font-weight: 700; color: var(--ink); }
+.content-table td strong { color: #046C4E; }
+.formula { background: #F4F7EA; border-radius: 10px; padding: 12px 14px; overflow-x: auto; }
+.guide-steps { margin: 0; padding-left: 1.3em; }
+.guide-steps li { margin: 0 0 10px; line-height: 1.65; font-size: 1.0625rem; }
+.guide-faq { border-top: 1px solid var(--line); padding: 12px 0; }
+.guide-faq:first-of-type { border-top: 0; }
+.guide-faq summary { cursor: pointer; font-weight: 700; color: var(--ink); line-height: 1.5; list-style-position: outside; }
+.guide-faq summary:focus-visible { outline: 2px solid #171C22; outline-offset: 3px; border-radius: 6px; }
+.guide-faq p { margin: 8px 0 0; color: var(--ink-muted); }
+.guide-cta p { margin: 0 0 10px; }
+.guide-cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 !important; }
+.guide-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.guide-card h2::before { content: none !important; }
+.guide-card h2 a { color: var(--ink) !important; text-decoration: none !important; }
+.guide-card h2 a:hover { text-decoration: underline !important; }
+/* Calculator widget */
+.cw-grid { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; margin: 8px 0 16px; }
+.cw-field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 0.92rem; color: var(--ink); }
+.cw-field select, .cw-field input {
+  font: inherit; font-weight: 500; font-size: 1rem; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid #C9CED8; background: #fff; color: var(--ink); min-height: 44px; width: 100%;
+}
+.cw-field select:focus-visible, .cw-field input:focus-visible { outline: 2px solid #171C22; outline-offset: 1px; }
+.cw-result { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cw-result > div { background: #F4F7EA; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.cw-result .cw-main { background: #171C22; }
+.cw-result .cw-main .cw-lbl { color: #C5CCD6; }
+.cw-result .cw-main strong { color: #EDF751; }
+.cw-lbl { font-size: 0.82rem; color: var(--ink-muted); }
+.cw-result strong { font-size: 1.3rem; font-family: var(--font-display); color: var(--ink); }
+.cw-note { font-size: 0.88rem; color: var(--ink-muted); margin-top: 12px !important; }
+@media (max-width: 640px) {
+  .cw-grid, .cw-result { grid-template-columns: 1fr; }
+}
+/* Hindi page: Devanagari falls back to the system font (Noto Sans Devanagari on Android) */
+html[lang="hi-IN"] body { font-family: var(--font-sans), "Noto Sans Devanagari", "Mangal", sans-serif; }
+html[lang="hi-IN"] h1, html[lang="hi-IN"] h2, html[lang="hi-IN"] h3 { line-height: 1.35; }
+
+.footer-legal-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+html[lang="hi-IN"] h1, html[lang="hi-IN"] h2, html[lang="hi-IN"] h3, html[lang="hi-IN"] .btn, html[lang="hi-IN"] .pill { letter-spacing: normal !important; }

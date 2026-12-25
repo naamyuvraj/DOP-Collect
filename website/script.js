@@ -1120,7 +1120,7 @@ function initForms() {
         const whatsappMsg = encodeURIComponent(
           `Namaste DEEE Solutions! I am ${name}, an India Post Agent from ${region} managing ~${count} accounts. I want to join the DOP Collect Pilot.`
         );
-        const waUrl = `https://wa.me/918102300528?text=${whatsappMsg}`;
+        const waUrl = `https://wa.me/919153471582?text=${whatsappMsg}`;
 
         const successNotice = document.createElement('div');
         successNotice.className = 'callout-box accent';
