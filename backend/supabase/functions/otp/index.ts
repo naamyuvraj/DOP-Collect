@@ -187,31 +187,35 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
   );
 
+  // Every app_config key this function reads, in ONE query. They used to be
+  // five sequential reads, and each is a round trip to the database (Tokyo):
+  // ~1s of every request, verify included, before any real work started.
+  const { data: cfgRows } = await sb
+    .from("app_config").select("key,value")
+    .in("key", ["otp_limits", "max_devices", "device_cap", "bind_1to1", "require_integrity"]);
+  const cfg = new Map<string, unknown>(
+    ((cfgRows ?? []) as { key: string; value: unknown }[]).map((r) => [r.key, r.value]),
+  );
+
   // Tunable limits from app_config.otp_limits (no redeploy to change).
-  const { data: cfgRow } = await sb
-    .from("app_config").select("value").eq("key", "otp_limits").maybeSingle();
-  const L = (cfgRow?.value as Record<string, number>) || {};
+  const L = (cfg.get("otp_limits") as Record<string, number>) || {};
   const cooldown = L.cooldown ?? 30;
   const maxSendPerHour = L.maxSendPerHour ?? 5;     // per PHONE / hour
   const maxIpPerHour = L.maxIpPerHour ?? 30;        // per IP / hour (all phones)
   const maxDevicePerHour = L.maxDevicePerHour ?? 10; // per DEVICE / hour
   const ttl = L.ttl ?? 600;                 // code lifetime, seconds
   const maxAttempts = L.maxAttempts ?? 5;   // wrong tries before burn
-  const { data: mdRow } = await sb
-    .from("app_config").select("value").eq("key", "max_devices").maybeSingle();
   // How many phones one account may be signed in on at once. The app reads the
   // same app_config key to word its copy, so this number and what the agent is
   // told stay in step — change it in one place and both move.
-  const maxDevices = Number(mdRow?.value ?? 3) || 3;
+  const maxDevices = Number(cfg.get("max_devices") ?? 3) || 3;
 
   // The cap itself. REMOVED FOR NOW: dormant unless app_config.device_cap is
   // explicitly true, so an account may be signed in on any number of phones and
   // nothing is kicked. A SEPARATE key from max_devices on purpose — the live
   // row still says 2 or 3, and switching the cap back on must not need that
   // number re-decided. Flip this to true and the old limit is in force again.
-  const { data: capRow } = await sb
-    .from("app_config").select("value").eq("key", "device_cap").maybeSingle();
-  const deviceCap = capRow?.value === true;
+  const deviceCap = cfg.get("device_cap") === true;
 
   // One phone <-> one agent id. REMOVED FOR NOW: the rule is dormant unless
   // app_config.bind_1to1 is explicitly true, so the same agent id may verify
@@ -222,9 +226,7 @@ Deno.serve(async (req) => {
   // moved, never rewritten, never shared onto a second row. accounts.agent_id
   // is UNIQUE in the database, and dropping the rule must not start throwing
   // 23505 at agents who did nothing wrong.
-  const { data: bindRow } = await sb
-    .from("app_config").select("value").eq("key", "bind_1to1").maybeSingle();
-  const bind1to1 = bindRow?.value === true;
+  const bind1to1 = cfg.get("bind_1to1") === true;
 
   const bump = async (key: string, secs: number): Promise<number> => {
     const { data } = await sb.rpc("bump_rate", { p_device: key, p_window_secs: secs });
@@ -587,9 +589,7 @@ Deno.serve(async (req) => {
 
     // Play Integrity gate (dormant until app_config.require_integrity=true),
     // matching pay/groq/ingest. Fails closed once enabled.
-    const { data: intCfg } = await sb
-      .from("app_config").select("value").eq("key", "require_integrity").maybeSingle();
-    if (intCfg?.value === true && !req.headers.get("x-integrity-token"))
+    if (cfg.get("require_integrity") === true && !req.headers.get("x-integrity-token"))
       return json({ ok: false, code: "integrity_required" }, 403);
 
     // ---- admin_send / admin_verify: second factor for the ADMIN DASHBOARD --

@@ -737,3 +737,12 @@ Deno.test("send is not_configured, and calls nobody, without the WhatsApp secret
     if (saved) Deno.env.set("WHATSAPP_ACCESS_TOKEN", saved);
   }
 });
+
+Deno.test("config flags from the single batched read still apply (integrity gate)", async () => {
+  const db = newDb();
+  db.tables.app_config.push({ key: "require_integrity", value: true });
+  begin(db, { env: ENV });
+  const r = await post(handler, { action: "send", phone: VICTIM_PHONE, deviceId: "d1" });
+  assertEquals([r.status, r.json.code], [403, "integrity_required"]);
+  assertEquals(fetchCalls.length, 0);
+});
