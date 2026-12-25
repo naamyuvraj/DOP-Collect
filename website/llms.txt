@@ -4,7 +4,7 @@
 
 ## Key facts
 
-- Who it is for: India Post MPKBY and SAS agents, Gramin Dak Sevaks (GDS) and IPPB doorstep banking agents in India.
+- Who it is for: India Post MPKBY and SAS small-savings agents in India.
 - Platforms: Android 8.0+, Windows 10/11 and web.
 - Portal sync: pulls account balances from dopagent.indiapost.gov.in in one tap. The DOP portal captcha is read on the phone, so the agent does not type it.
 - Due dates: splits dues by fortnight (1st half: 1st–15th, 2nd half: 16th–end of month).
@@ -12,7 +12,7 @@
 - Deposit lists: a cash list on the DOP agent portal holds up to ₹20,000 and 15 accounts (cheque lists: 15 accounts, no rupee limit). DOP Collect packs installments into the fewest lists and can create them all on the portal in one login, saving each list's E-Banking reference.
 - Digital khata bahi: daily and monthly collections, customer history and cash handover calendar. Works without internet; portal sync and list submission need internet.
 - Receipts: sends a payment receipt to the depositor on WhatsApp in Hindi or English.
-- Schemes covered: Recurring Deposit (RD), Time Deposit (TD), Monthly Income Scheme (MIS), Senior Citizen Savings Scheme (SCSS), Public Provident Fund (PPF) and Sukanya Samriddhi Yojana (SSY).
+- Schemes: tracks the agency's Recurring Deposit (RD) accounts from the DOP agent portal. The built-in calculator also covers Time Deposit (TD), Monthly Income Scheme (MIS), Senior Citizen Savings Scheme (SCSS), NSC, KVP, Public Provident Fund (PPF) and Sukanya Samriddhi Yojana (SSY).
 - Security: customer book encrypted on the phone with AES-256 (SQLCipher); private encrypted cloud sync between phone and computer; DOP portal password kept in the phone's hardware Keystore and never uploaded. Data export and deletion on request, under India's DPDP Act 2023.
 
 ## Pricing
@@ -28,7 +28,7 @@
 
 ## Pages
 
-- [Home](https://dopcollect.in/): features, how it works, time-saved calculator, pricing and FAQ
+- [Home](https://dopcollect.in/): features, how it works, privacy, pricing, free tools and FAQ
 - [हिन्दी (Hindi)](https://dopcollect.in/hi): the product in Hindi
 - [Post Office RD Calculator](https://dopcollect.in/post-office-rd-calculator): RD, TD, MIS, SCSS, NSC and PPF maturity, RD maturity table, default fee and rebate
 - [Guides](https://dopcollect.in/guides): guides for India Post agents
