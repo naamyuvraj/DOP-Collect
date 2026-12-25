@@ -1,6 +1,6 @@
 # DOP Collect
 
-> DOP Collect is an RD collection and digital khata app for India Post small-savings agents (MPKBY and SAS). It syncs accounts from the DOP agent portal (dopagent.indiapost.gov.in) in one tap, shows who is due this fortnight, warns before an RD account misses 6 months, and builds ₹20,000 deposit lists automatically. It is made by DEEE Solutions, Pune, India. It is independent software and is not affiliated with India Post or the Department of Posts.
+> DOP Collect is an India Post agent app: an RD collection and digital khata app for India Post small-savings agents (MPKBY and SAS). It syncs accounts from the DOP agent portal (dopagent.indiapost.gov.in) in one tap, shows who is due this fortnight, warns before an RD account misses 6 months, and builds ₹20,000 deposit lists automatically. It is made by DEEE Solutions, Pune, India. It is independent software and is not affiliated with India Post or the Department of Posts.
 
 ## Key facts
 
