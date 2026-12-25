@@ -5457,14 +5457,15 @@ p {
    Accessibility: WCAG AA contrast (Lighthouse audit, Dec 2026)
    ========================================================================== */
 .pill-green, .month-sum-tag, .cal-day-cell span, #khata-tenure-maturity,
-.tm-light .tm-avatar, .tm-avatar { color: #046C4E !important; }
+.tm-light .tm-avatar { color: #046C4E !important; }
 .pill-red, .problem-num { color: #B91C1C !important; }
 .btn-whatsapp, .hero-cta-wa, .calc-actions-row .btn-whatsapp,
 .channel-info .btn-whatsapp, .mobile-menu-wa-btn, .fab-whatsapp { color: #0B3B24 !important; }
 .btn-whatsapp svg, .hero-cta-wa svg { fill: currentColor; }
 .roi-metric-lbl { color: #9AA4B0 !important; }
 .roi-slider-ticks span { color: #94A3B8 !important; }
-.pricing-card .price-period { color: #9AA4B0 !important; }
+.pricing-card .price-period { color: #4F5863 !important; }
+.pricing-card.featured .price-period, .pricing-card.dark .price-period, .pricing-card.pricing-dark .price-period { color: #9AA4B0 !important; }
 .site-footer .footer-address, .site-footer .footer-bottom, .site-footer .footer-bottom div { color: #8C99A8 !important; }
 .footer-address a { text-decoration: underline; text-underline-offset: 2px; }
 
