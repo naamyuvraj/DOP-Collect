@@ -133,8 +133,17 @@ class _KhataBackupScreenState extends State<KhataBackupScreen> {
             FilledButton(
               onPressed: () {
                 final p = a.text;
-                if (p.length < 4) {
-                  setLocal(() => error = 'Use at least 4 characters.');
+                // The file is meant to travel over WhatsApp/Drive and holds
+                // every customer's account number. PBKDF2 slows each guess,
+                // but a 4-digit PIN is still only 10,000 of them. Restoring
+                // an older backup is unaffected; this only applies to new ones.
+                if (p.length < 8) {
+                  setLocal(() => error = 'Use at least 8 characters.');
+                  return;
+                }
+                if (RegExp(r'^\d+$').hasMatch(p) && p.length < 10) {
+                  setLocal(() => error =
+                      'A numbers-only password needs at least 10 digits.');
                   return;
                 }
                 if (p != b.text) {

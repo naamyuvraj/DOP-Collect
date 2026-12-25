@@ -83,7 +83,7 @@ class _LaptopConnectSheetState extends State<LaptopConnectSheet> {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) async {
       try {
-        final res = await OtpService.getPendingWebCode(agentId: widget.agentId);
+        final res = await OtpService.getPendingWebCode();
         if (!mounted) return;
         if (res != null && res['ok'] == true && res['status'] == 'paired') {
           _pollTimer?.cancel();
@@ -107,7 +107,7 @@ class _LaptopConnectSheetState extends State<LaptopConnectSheet> {
     });
 
     try {
-      final res = await OtpService.generateWebCode(agentId: widget.agentId);
+      final res = await OtpService.generateWebCode();
       if (!mounted) return;
       if (res != null && res['ok'] == true && res['code'] != null) {
         setState(() {
@@ -347,7 +347,7 @@ class _LaptopConnectSheetState extends State<LaptopConnectSheet> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          _isPaired ? 'Paired successfully with laptop!' : 'Expires in 24 hours',
+                          _isPaired ? 'Paired successfully with laptop!' : 'Expires in 10 minutes',
                           style: TextStyle(
                             color: _isPaired ? const Color(0xFF15A06A) : const Color(0xFFEDF751),
                             fontSize: 11,
@@ -416,7 +416,7 @@ class _LaptopConnectSheetState extends State<LaptopConnectSheet> {
               Expanded(
                 child: TextButton(
                   onPressed: () {
-                    OtpService.dismissWebPairing(agentId: widget.agentId);
+                    OtpService.dismissWebPairing();
                     Navigator.pop(context);
                   },
                   child: Text(

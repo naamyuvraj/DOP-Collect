@@ -159,6 +159,18 @@ class RemoteConfig {
   /// ScreenSecurity.forceOn.
   static bool get allowScreenshots => _flag('allow_screenshots', def: true);
 
+  /// Extra portal certificate pins (SHA-256 of the DER leaf, hex) the portal
+  /// WebView may accept on a TLS error, on top of the ones in the build. How a
+  /// rotated India Post certificate gets added without an app release.
+  static List<String> get portalCertPins {
+    final v = _values['portal_cert_pins'];
+    if (v is! List) return const [];
+    return v
+        .map((e) => '$e'.trim().toLowerCase())
+        .where((e) => RegExp(r'^[0-9a-f]{64}$').hasMatch(e))
+        .toList();
+  }
+
   /// Home-screen announcement banner.
   static ({String text, bool enabled}) get announcement {
     final m = _obj('announcement');

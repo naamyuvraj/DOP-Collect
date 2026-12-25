@@ -250,31 +250,43 @@ class OtpService {
     }
   }
 
-  /// Generate a 6-digit laptop pairing code for [agentId].
-  /// Displayed on this mobile screen so the agent can pair their web app.
-  /// Valid for 24 hours.
-  static Future<Map<String, dynamic>?> generateWebCode({required String agentId}) async {
-    return await _call({
-      'action': 'generate_web_code',
-      'agentId': agentId.trim(),
-    });
+  // --- Laptop pairing (phone side) ------------------------------------------
+  //
+  // Each call carries THIS phone's session token; the server takes the agent id
+  // from that session, never from the request. They used to send a bare agent
+  // id, and agent ids are printed on receipts: anyone could read or mint the
+  // pairing code for any agent and pair a browser to that agent's book.
+
+  static const _verifyFirst = {
+    'ok': false,
+    'reason': 'no_session',
+    'error': 'Verify your mobile number in the app first, then try again.',
+  };
+
+  /// Create a 6-digit laptop pairing code. Shown on this phone; the agent types
+  /// it into the browser. Valid for 10 minutes.
+  ///
+  /// Returns `{ok, code, agentId, expiresAt}`, or `{ok: false, error}` with text
+  /// the pairing sheet shows as is.
+  static Future<Map<String, dynamic>?> generateWebCode() async {
+    final s = await SessionStore.load();
+    if (s == null) return Map.of(_verifyFirst);
+    return _call({'action': 'generate_web_code', 'token': s.token});
   }
 
-  /// Check if a laptop browser recently requested pairing for [agentId].
-  /// Returns `{ok: true, pending: true, code: "...", status: "pending"}` if active.
-  static Future<Map<String, dynamic>?> getPendingWebCode({required String agentId}) async {
-    return await _call({
-      'action': 'get_pending_web_code',
-      'agentId': agentId.trim(),
-    });
+  /// Where the current pairing stands: `{ok, pending, status}` with status
+  /// `none`, `pending`, `paired` or `dismissed`. Never carries the code.
+  static Future<Map<String, dynamic>?> getPendingWebCode() async {
+    final s = await SessionStore.load();
+    if (s == null) return Map.of(_verifyFirst);
+    return _call({'action': 'get_pending_web_code', 'token': s.token});
   }
 
-  /// Dismiss or reject a pending web pairing request.
-  static Future<void> dismissWebPairing({required String agentId}) async {
-    await _call({
-      'action': 'dismiss_web_pairing',
-      'agentId': agentId.trim(),
-    });
+  /// Cancel the pending pairing; the server deletes the code too.
+  static Future<void> dismissWebPairing() async {
+    final s = await SessionStore.load();
+    if (s == null) return;
+    await _call({'action': 'dismiss_web_pairing', 'token': s.token});
   }
 }
 

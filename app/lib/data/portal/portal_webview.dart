@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../../services/analytics.dart';
+import '../../services/remote_config.dart';
 
 /// How the portal WebViews are configured — one place, because getting it
 /// wrong is invisible in code review and obvious on a handset.
@@ -45,35 +48,62 @@ class PortalWebView {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
 
-  /// Build a [WebViewWidget] with Android Hybrid Composition enabled.
+  /// The only host the portal WebView may ever accept a TLS error for.
+  static const portalHost = 'dopagent.indiapost.gov.in';
+
+  /// SHA-256 of the portal's leaf certificate (DER), lower-case hex.
   ///
-  /// On Android, Texture Layer composition with hardware acceleration can render
-  /// a solid black screen on certain GPU drivers (Mali, Adreno). Using Hybrid
-  /// Composition (`displayWithHybridComposition: true`) forces the Android
-  /// WebView to paint directly to native view surface and solves the black screen.
-  /// Intercept and handle SSL certificate errors on Android.
+  /// `*.indiapost.gov.in`, issued by Sectigo Public Server Authentication CA OV
+  /// R36, valid 2 Nov 2026 – 19 May 2027. Add the next one through
+  /// `app_config.portal_cert_pins` (no release needed) before this expires.
+  static const _bundledPins = {
+    'd4df4453ea0ccd49f16754303bf1ffa213f1862b24f6d35defebcbe601f2b137',
+  };
+
+  /// Whether a TLS error may be overridden: ONLY for the exact portal host AND
+  /// a certificate we have pinned.
   ///
-  /// The India Post Finacle portal (dopagent.indiapost.gov.in) uses SSL certificates
-  /// issued by eMudhra (CCA India) where intermediate certificates are not bundled
-  /// by the server. Android WebView's default behavior is to silently cancel the
-  /// connection (`handler.cancel()`), rendering a completely blank screen with no
-  /// content or error.
-  ///
-  /// This handler intercepts the SSL error: if the domain is indiapost.gov.in,
-  /// it calls `proceed()` so the page loads normally, and logs the telemetry
-  /// to Supabase (`portal_ssl_error`).
+  /// This used to proceed for any URL that merely CONTAINED "indiapost.gov.in"
+  /// (or was empty), with any certificate at all. That was written for the old
+  /// eMudhra chain, whose intermediate the server did not send. On a hostile
+  /// Wi-Fi it meant a self-signed fake of the portal loaded under the real
+  /// origin, passed the autofill origin check, and was typed the agent's DOP
+  /// password. Since the Sectigo certificate (Nov 2026) the chain verifies and
+  /// telemetry shows no TLS errors at all, so a normal device never gets here.
+  /// The pin keeps one safe escape hatch: an old phone that lacks the Sectigo
+  /// root still reaches the REAL portal, and nothing else.
+  @visibleForTesting
+  static bool mayProceed(String url, Uint8List? der, Iterable<String> extraPins) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host != portalHost) {
+      return false;
+    }
+    if (der == null || der.isEmpty) return false;
+    final fp = sha256.convert(der).toString();
+    return _bundledPins.contains(fp) || extraPins.contains(fp);
+  }
+
+  /// Android reports TLS errors here instead of loading the page. Proceed only
+  /// when [mayProceed] says so; cancel everything else. Every error is logged
+  /// (`portal_ssl_error`) with the certificate fingerprint, so a rotated portal
+  /// certificate shows up on the dashboard before agents notice.
   static void attachSslHandler(NavigationDelegate delegate, String screenName) {
     final platform = delegate.platform;
     if (platform is AndroidNavigationDelegate) {
       platform.setOnSSlAuthError((error) async {
         final url = error is AndroidSslAuthError ? error.url : '';
+        final der = error.certificate?.data;
+        final fp = (der == null || der.isEmpty)
+            ? 'none'
+            : sha256.convert(der).toString();
+        final ok = mayProceed(url, der, RemoteConfig.portalCertPins);
         unawaited(Analytics.error(
           'portal_ssl_error',
-          'SSL error on $url: ${error.description}',
-          detail: 'description: ${error.description}',
+          'SSL error on ${Uri.tryParse(url)?.host ?? '?'}: ${error.description}',
+          detail: 'cert_sha256=$fp proceeded=$ok',
           screen: screenName,
         ));
-        if (url.isEmpty || url.contains('indiapost.gov.in')) {
+        if (ok) {
           await error.proceed();
         } else {
           await error.cancel();
@@ -82,6 +112,12 @@ class PortalWebView {
     }
   }
 
+  /// Build a [WebViewWidget] with Android Hybrid Composition enabled.
+  ///
+  /// On Android, Texture Layer composition with hardware acceleration can render
+  /// a solid black screen on certain GPU drivers (Mali, Adreno). Using Hybrid
+  /// Composition (`displayWithHybridComposition: true`) forces the Android
+  /// WebView to paint directly to native view surface and solves the black screen.
   static Widget buildWidget(WebViewController controller) {
     if (controller.platform is AndroidWebViewController) {
       return WebViewWidget.fromPlatformCreationParams(
