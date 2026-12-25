@@ -31,15 +31,14 @@
 
   <!-- Favicon & PWA -->
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="apple-touch-icon" href="/assets/logo.png">
+  <link rel="apple-touch-icon" href="/assets/icon-180.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#171C22">
 
   <!-- Google Fonts Preconnect & Stylesheet -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=3.5.5">
+  <link rel="preload" href="/assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=4.0.0">
 
   <!-- Schema.org Structured Data -->
   <script type="application/ld+json">
@@ -85,10 +84,10 @@
   <header class="site-header">
     <div class="container">
       <nav class="nav-wrapper">
-        <a href="/" class="brand-logo" aria-label="DOP Collect Homepage">
+        <a href="/" class="brand-logo">
           <div class="brand-icon">
             <picture>
-              <source srcset="/assets/logo.webp" type="image/webp">
+              <source srcset="/assets/logo-64.webp" type="image/webp">
               <img src="/assets/logo.png" alt="DOP Collect Logo" width="32" height="32" fetchpriority="high" decoding="async">
             </picture>
           </div>
@@ -99,17 +98,15 @@
         </a>
 
         <ul class="nav-links">
-          <li><a href="/#product" class="nav-link">Product</a></li>
-          <li><a href="/#dop-ecosystem" class="nav-link">Ecosystem</a></li>
-          <li class="nav-item-secondary"><a href="/#how-it-works" class="nav-link">How it works</a></li>
-          <li><a href="/#khata-bahi" class="nav-link">Khata Bahi</a></li>
-          <li><a href="/#ai-assistant" class="nav-link">AI Assistant</a></li>
-          <li class="nav-item-secondary"><a href="/#security" class="nav-link">Security</a></li>
+          <li><a href="/#features" class="nav-link">Features</a></li>
+          <li><a href="/#how-it-works" class="nav-link">How it works</a></li>
+          <li><a href="/#pricing" class="nav-link">Pricing</a></li>
+          <li><a href="/guides" class="nav-link">Free tools</a></li>
           <li><a href="/about" class="nav-link">About</a></li>
-          <li class="nav-item-secondary"><a href="/contact" class="nav-link">Contact</a></li>
+          <li><a href="/contact" class="nav-link">Contact</a></li>
           <li class="mobile-menu-cta-item">
-            <a href="/contact" class="btn btn-accent btn-sm mobile-menu-cta-btn">Request Free Pilot Access</a>
-            <a href="https://wa.me/918102300528?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20interested%20in%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm mobile-menu-wa-btn">
+            <a href="/contact" class="btn btn-accent btn-sm mobile-menu-cta-btn">Join the free pilot</a>
+            <a href="https://wa.me/919153471582?text=Namaste%20DEEE%20Solutions,%20I%20am%20an%20India%20Post%20agent%20interested%20in%20DOP%20Collect" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm mobile-menu-wa-btn">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.668-.699c.969.54 1.76.818 2.79.818 3.18 0 5.766-2.587 5.767-5.766.001-3.182-2.585-5.768-5.765-5.768zm0 10.375c-.971 0-1.745-.27-2.557-.741l-.183-.107-1.574.412.42-1.534-.117-.187c-.521-.832-.82-1.636-.82-2.452 0-2.539 2.065-4.605 4.606-4.605 2.54 0 4.605 2.066 4.605 4.605 0 2.54-2.065 4.609-4.606 4.609z"/></svg>
               <span>Chat on WhatsApp</span>
             </a>
@@ -117,7 +114,7 @@
         </ul>
 
         <div class="nav-actions">
-          <a href="/contact" class="btn btn-accent btn-sm header-cta-btn">Join Pilot</a>
+          <a href="/contact" class="btn btn-accent btn-sm header-cta-btn">Join free pilot</a>
           <button class="menu-toggle" id="menu-toggle" aria-label="Toggle Navigation Menu" aria-expanded="false">
             <svg class="icon-hamburger" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
               <line x1="4" y1="6" x2="20" y2="6"></line>
@@ -232,7 +229,7 @@
           <h2>Contact</h2>
           <p><strong>DEEE Solutions</strong>, Porwal Road, Lohegaon, Pune, Maharashtra 411047<br>
             Email: <a href="mailto:hello@deee.in">hello@deee.in</a> · App support: <a href="mailto:support.dop.collect@gmail.com">support.dop.collect@gmail.com</a><br>
-            WhatsApp / Call: <a href="https://wa.me/918102300528">+91 81023 00528</a></p>
+            WhatsApp / Call: <a href="https://wa.me/919153471582">+91 91534 71582</a></p>
         </section>
       </article>
     </div>
@@ -250,11 +247,14 @@
           <a href="/terms#refunds" style="color:#9AA5B3;">Refunds</a>
           <a href="/about" style="color:#9AA5B3;">About</a>
           <a href="/contact" style="color:#9AA5B3;">Contact</a>
+          <a href="/post-office-rd-calculator" style="color:#9AA5B3;">RD Calculator</a>
+          <a href="/guides" style="color:#9AA5B3;">Guides</a>
+          <a href="/hi" lang="hi" style="color:#9AA5B3;">हिन्दी</a>
         </div>
       </div>
     </div>
   </footer>
 
-  <script src="/script.js?v=3.5.5" defer></script>
+  <script src="/script.js?v=4.0.0" defer></script>
 </body>
 </html>
