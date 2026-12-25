@@ -25,7 +25,7 @@ import { CustomerAccount } from "@/lib/types";
 import { getMonthsBehind, matchesAccountFilter } from "@/lib/accountCalculations";
 
 export default function BalancedDashboardPage() {
-  const { accounts, collections, summary, agent, lastSyncedText, isSyncing, refresh } = useData();
+  const { accounts, collections, summary, agent, lastSyncedText, isSyncing, refresh, isLiveConnected, pendingCount } = useData();
 
   // Eye toggle to hide/show balances for privacy when sitting with clients
   const [balanceHidden, setBalanceHidden] = useState(false);
@@ -34,7 +34,7 @@ export default function BalancedDashboardPage() {
   const [fortnight, setFortnight] = useState<"first" | "second">("first");
 
   const totalAccounts = accounts.length || 500;
-  const totalBookAmount = summary.total_book_value || 3306200;
+  const totalBookAmount = summary.total_book_value;
 
   // Reference date & cycle
   const now = useMemo(() => new Date(), []);
@@ -184,13 +184,20 @@ export default function BalancedDashboardPage() {
             <h1 className="text-[24px] font-black text-[#171C22] tracking-tight">
               Dashboard
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#E6F4EC] text-[#15A06A] text-[11.5px] font-bold border border-[#15A06A]/20 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#15A06A] animate-pulse"></span>
-              Online · Synced {lastSyncedText}
-            </span>
+            {isLiveConnected ? (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#E6F4EC] text-[#15A06A] text-[11.5px] font-bold border border-[#15A06A]/20 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#15A06A]"></span>
+                {pendingCount > 0 ? `${pendingCount} waiting to sync` : `Synced ${lastSyncedText}`}
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#FBE9E9] text-[#D64545] text-[11.5px] font-bold border border-[#D64545]/20 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#D64545]"></span>
+                Not syncing · {pendingCount} waiting
+              </span>
+            )}
           </div>
           <p className="text-[13px] text-[#6C7681] mt-0.5 font-medium">
-            Agent: <strong className="text-[#171C22]">{agent.agent_name || "Anjali"}</strong> · MPKBY ID:{" "}
+            Agent: <strong className="text-[#171C22]">{agent.agent_name || agent.agent_id}</strong> · MPKBY ID:{" "}
             <span className="font-mono text-[#171C22] font-bold">{agent.agent_id}</span> · Cycle: {currentMonthName}
           </p>
         </div>

@@ -65,6 +65,8 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   private negFilters: { col: string; val: unknown }[] = [];
   private inFilter: { col: string; vals: unknown[] } | null = null;
   private orderBy: { col: string; asc: boolean } | null = null;
+  private gteFilters: { col: string; val: string }[] = [];
+  private limitN: number | null = null;
   private mode: "many" | "maybeSingle" | "single" = "many";
   private returnRows = false;
 
@@ -89,6 +91,8 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     this.orderBy = { col, asc: o?.ascending !== false };
     return this;
   }
+  gte(col: string, val: string) { this.gteFilters.push({ col, val }); return this; }
+  limit(n: number) { this.limitN = n; return this; }
   maybeSingle() { this.mode = "maybeSingle"; return this; }
   single() { this.mode = "single"; return this; }
 
@@ -107,6 +111,10 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     for (const f of this.negFilters) {
       const got = r[f.col];
       if (got === null || got === undefined || got === f.val) return false;
+    }
+    for (const f of this.gteFilters) {
+      const got = r[f.col];
+      if (got === null || got === undefined || String(got) < f.val) return false;
     }
     if (this.inFilter && !this.inFilter.vals.includes(r[this.inFilter.col])) {
       return false;
@@ -180,6 +188,7 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
         return asc ? x.localeCompare(y) : y.localeCompare(x);
       });
     }
+    if (this.limitN !== null) out = out.slice(0, this.limitN);
     return this.shape(out);
   }
 

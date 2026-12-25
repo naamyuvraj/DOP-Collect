@@ -21,17 +21,23 @@ interface SidebarProps {
   onSync?: () => void;
   lastSyncedText?: string;
   sessionTimeRemaining?: string;
+  syncState?: "idle" | "syncing" | "offline" | "error";
+  syncError?: string | null;
+  pendingCount?: number;
   onLogout?: () => void;
   onOpenAssistant?: () => void;
 }
 
 export function Sidebar({
-  agentId = "DOP.MI8472350100005",
-  agentName = "Anjali",
+  agentId = "",
+  agentName = "",
   isSyncing = false,
   onSync,
   lastSyncedText = "just now",
   sessionTimeRemaining,
+  syncState = "idle",
+  syncError = null,
+  pendingCount = 0,
   onLogout,
   onOpenAssistant,
 }: SidebarProps) {
@@ -131,12 +137,31 @@ export function Sidebar({
         <div
           onClick={onSync}
           className="bg-[#F4F5F9] border border-[#E8EAEF] rounded-[10px] p-2 flex items-center justify-between cursor-pointer hover:bg-[#E8EAEF] transition"
-          title="Click to sync ledger with your phone"
+          title={syncError || "Sync now with your phone"}
+          role="button"
+          aria-live="polite"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-[#15A06A] shrink-0"></span>
+            <span
+              className={clsx(
+                "w-2 h-2 rounded-full shrink-0",
+                syncState === "offline" || syncState === "error"
+                  ? "bg-[#D64545]"
+                  : pendingCount > 0
+                  ? "bg-[#E0A100]"
+                  : "bg-[#15A06A]"
+              )}
+            ></span>
             <span className="text-[10.5px] font-bold text-[#4F5863] truncate">
-              {isSyncing ? "Syncing…" : `Synced ${lastSyncedText}`}
+              {isSyncing
+                ? "Syncing…"
+                : syncState === "offline"
+                ? `Offline · ${pendingCount} waiting`
+                : syncState === "error"
+                ? "Sync failed · retrying"
+                : pendingCount > 0
+                ? `${pendingCount} waiting to sync`
+                : `Synced ${lastSyncedText}`}
             </span>
           </div>
           <RefreshCw
@@ -154,7 +179,7 @@ export function Sidebar({
               window.postMessage({
                 type: "DOP_TRIGGER_PORTAL_SYNC",
                 agentId,
-              }, "*");
+              }, window.location.origin);
             }
           }}
           className="w-full py-2 px-2.5 rounded-[10px] bg-[#171C22] hover:bg-black text-[#EDF751] text-[11px] font-bold flex items-center justify-center gap-1.5 transition shadow-sm active:translate-y-[1px]"

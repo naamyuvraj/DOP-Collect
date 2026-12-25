@@ -1,5 +1,6 @@
 "use client";
 
+import { localDay } from "@/lib/sync/book";
 import React, { useState, useMemo, useEffect } from "react";
 import {
   Receipt,
@@ -109,7 +110,7 @@ export default function ListsPage() {
       }
       const handleReady = () => setHasExtension(true);
       window.addEventListener("dop-extension-ready", handleReady);
-      window.postMessage({ type: "DOP_CHECK_EXTENSION" }, "*");
+      window.postMessage({ type: "DOP_CHECK_EXTENSION" }, window.location.origin);
 
       const onMsg = (e: MessageEvent) => {
         if (e.data && e.data.type === "DOP_CHECK_EXTENSION_RESPONSE" && e.data.installed) {
@@ -162,9 +163,9 @@ export default function ListsPage() {
     window.postMessage({
       type: "DOP_SUBMIT_LOT_TO_EXTENSION",
       lot: lotPayload,
-      agentId: agent.agent_id || "DOP.MI8472350100005",
+      agentId: agent.agent_id,
       password: pwd || portalPassword || "",
-    }, "*");
+    }, window.location.origin);
 
     setToast({
       message: "🚀 Opened India Post Portal with Lot ready for 1-Click Auto-Fill!",
@@ -510,7 +511,7 @@ export default function ListsPage() {
       // Header: H,AgentId,Date,Mode,TotalAmount
       // Rows: AccountNumber,Installments,Amount,ASLAAS
       // Footer: T,RecordCount,TotalAmount
-      const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+      const todayStr = localDay().replace(/-/g, "");
       const header = `H,${agent.agent_id},${todayStr},${lot.mode.toUpperCase()},${totalAmount}`;
       const lines = items.map(
         (it) =>
@@ -1645,7 +1646,7 @@ export default function ListsPage() {
                   Sub-Post Office / Head Post Office Counter Copy
                 </div>
                 <div className="text-[10px] text-gray-500 pt-1">
-                  Agent: <strong>{agent.agent_name || "Anjali"}</strong> · Agent ID: <strong>{agent.agent_id}</strong> · Mode: <strong>{printingLot.mode}</strong>
+                  Agent: <strong>{agent.agent_name || agent.agent_id}</strong> · Agent ID: <strong>{agent.agent_id}</strong> · Mode: <strong>{printingLot.mode}</strong>
                 </div>
 
                 {printingLot.reference_number ? (

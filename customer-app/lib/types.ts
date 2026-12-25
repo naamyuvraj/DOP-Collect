@@ -74,13 +74,9 @@ export type AccountFilterType =
   | "advancedPaid"
   | "zeroDeposit";
 
+/** Display facts about this browser's session. The token is in an httpOnly cookie. */
 export interface WebSession {
-  token: string;
   agentId: string;
   agentName: string;
-  deviceModel?: string;
-  accountId: string;
-  loginTime: number;
   expiresAt: number;
 }
-

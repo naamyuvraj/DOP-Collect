@@ -1,5 +1,6 @@
 "use client";
 
+import { localDay } from "@/lib/sync/book";
 import React, { useState, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -232,7 +233,7 @@ function AccountsContent() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `DOP_Accounts_${filter}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `DOP_Accounts_${filter}_${localDay()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

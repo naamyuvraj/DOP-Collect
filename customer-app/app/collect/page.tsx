@@ -1,5 +1,6 @@
 "use client";
 
+import { localDay } from "@/lib/sync/book";
 import React, { useState } from "react";
 import {
   CheckSquare,
@@ -22,7 +23,7 @@ export default function CollectPage() {
   const [loadingAcc, setLoadingAcc] = useState<string | null>(null);
 
   // Filter collections recorded today
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = localDay(); // local date: collected_at is local wall-clock
   const todayCollections = collections.filter(
     (c) => c.collected_at && c.collected_at.slice(0, 10) === todayStr
   );

@@ -18,6 +18,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     logout,
     expiredReason,
     sessionTimeRemaining,
+    syncState,
+    syncError,
+    pendingCount,
   } = useData();
   const [assistantOpen, setAssistantOpen] = useState(false);
 
@@ -29,7 +32,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <img src="/logo.png" alt="DOP Collect Logo" className="w-full h-full object-contain" />
         </div>
         <div className="text-xs font-bold text-[#6C7681] tracking-wider uppercase">
-          Loading Laptop Workspace…
+          Loading your book from the cloud…
         </div>
       </div>
     );
@@ -50,6 +53,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         onSync={refresh}
         lastSyncedText={lastSyncedText}
         sessionTimeRemaining={sessionTimeRemaining}
+        syncState={syncState}
+        syncError={syncError}
+        pendingCount={pendingCount}
         onLogout={logout}
         onOpenAssistant={() => setAssistantOpen(true)}
       />

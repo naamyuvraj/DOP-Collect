@@ -7,7 +7,7 @@
 // One call does a push and a pull, in that order, because a client that has
 // just written wants the merged result in the same round trip.
 //
-//   POST { token, cursor?, push?, limit? }
+//   POST { token, cursor?, push?, limit?, echo? }
 //     ->  { ok, pull: {accounts,collections,lots}, cursor, more, pushed }
 //
 // WHAT THIS FUNCTION IS AND IS NOT
@@ -58,6 +58,14 @@ const MAX_PULL = 5000;
 
 const EPOCH = "1970-01-01T00:00:00.000Z";
 
+/**
+ * A browser session lives this long from pairing, then must pair again. Kept
+ * here, not in the browser: the browser's own clock and storage are the
+ * attacker's to edit. Must match WEB_SESSION_MS in the otp function.
+ */
+const WEB_SESSION_MS = 24 * 60 * 60 * 1000;
+const isWebDevice = (id: string) => id.startsWith("web");
+
 type Cursor = { t: string; k: string };
 const cleanCursor = (c: unknown): Cursor => {
   const o = (c ?? {}) as Record<string, unknown>;
@@ -100,7 +108,7 @@ Deno.serve(async (req) => {
     // suppress another device's pull by impersonating it.
     const { data: session } = await sb
       .from("device_sessions")
-      .select("id, account_id, device_id, revoked_at, revoked_reason")
+      .select("id, account_id, device_id, created_at, revoked_at, revoked_reason")
       .eq("token_hash", await sha256(token))
       .maybeSingle();
 
@@ -114,6 +122,21 @@ Deno.serve(async (req) => {
 
     const accountId = session.account_id as string;
     const device = String(session.device_id || "").slice(0, 64);
+
+    if (isWebDevice(device) &&
+        !(Date.now() - Date.parse(String(session.created_at)) < WEB_SESSION_MS)) {
+      await sb.from("device_sessions")
+        .update({ revoked_at: new Date().toISOString(), revoked_reason: "expired" })
+        .eq("id", session.id);
+      return json({ ok: false, code: "no_session", reason: "expired" }, 403);
+    }
+
+    // The echo guard (skip rows this device wrote) is only an optimisation for
+    // clients that keep their own copy of the book, like the phone's SQLite.
+    // A browser keeps nothing between page loads, and with the guard on, every
+    // collection it recorded would be missing after a reload. `echo: true`
+    // turns the guard off for that request.
+    const echo = body.echo === true;
 
     // A disabled agent keeps a live session (so the app can still explain
     // itself) but must not move data either way.
@@ -187,7 +210,7 @@ Deno.serve(async (req) => {
         p_since: cur.t,
         p_key: cur.k,
         p_limit: limit,
-        p_device: device,
+        p_device: echo ? null : device,
       });
       if (error) {
         console.error(`pull ${table} failed`, error.message);
