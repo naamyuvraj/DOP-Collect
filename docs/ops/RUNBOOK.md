@@ -252,7 +252,15 @@ supabase functions deploy razorpay-webhook --use-api --no-verify-jwt
 `--no-verify-jwt` on the webhook only — Razorpay sends no Supabase auth. Getting
 that wrong makes every event 401 and the whole fallback path silently dead.
 
-1. **Run `backend/schema/schema_payments.sql`.** Without the `orders` table, `pay` now
+0. **Run `backend/schema/schema_lock_views.sql`.** Every view in `public` was
+   readable with the anon key that ships in the app (agent ids with expiry,
+   names, book sizes). It revokes anon/authenticated on all of them; the
+   dashboard uses service_role and is unaffected. Re-run after adding a view.
+1. **Run `backend/schema/schema_payments.sql`.** It also loads the website's
+   book-size plans (Basic ≤300 / Standard ≤800 / Pro, each monthly + yearly),
+   sets the trial to 60 days, retires the old one-size plans, and adds
+   `v_book_size`. Check Plans → the six tiered rows are there and Offered.
+   Without the `orders` table, `pay` now
    refuses to hand out an order (`not_recorded`, 500) rather than letting an
    agent pay for something nothing can activate. A blank paywall at this point
    means the schema hasn't been run.
@@ -279,8 +287,13 @@ that wrong makes every event 401 and the whole fallback path silently dead.
 6. **Then flip `payments_enabled`** (dashboard → Plans). Everything above is
    inert until this moment, including the server-side entitlement check in
    `groq`.
-7. **Buy one real plan end to end** on a live device. Check `payments`,
-   `orders`, `subscriptions` all gained a row and the app's banner moved.
+7. **Open in-app buying** (dashboard → Plans → *In-app buying*), i.e.
+   `self_serve_billing`. Until then the app shows only the trial and `pay`
+   refuses every order. Deploy `pay` first — the tier ceiling check is in it.
+8. **Buy one real plan end to end** on a live device. Check `payments`,
+   `orders`, `subscriptions` all gained a row and the app's banner moved. Also
+   try the tier below this book's size by code: it must come back
+   `plan_too_small`.
 
 ### When an agent says they paid and have no access
 
@@ -289,7 +302,8 @@ that wrong makes every event 401 and the whole fallback path silently dead.
    three that mean "money taken, access not granted" are:
    `subscription not extended`, `activate_failed`, `stranded`. Each logs the
    agent id and plan.
-3. Fix it: dashboard → **Plans** → **Subscribers** → `+30d` on their row, or
+3. Fix it: dashboard → **Plans** → **Subscribers** → **Grant plan…** (the ★
+   entries fit their book) or `+30d` on their row, or
    type the agent id into the **Grant** box if they have no row at all. Granted
    days stack exactly like a purchase, and land in Transactions as a `manual`
    row (excluded from revenue).

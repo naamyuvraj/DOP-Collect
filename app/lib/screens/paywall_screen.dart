@@ -34,6 +34,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
   String? _busyPlan; // which plan's button is mid-purchase (per-card, not global)
   bool _restoring = false;
 
+  /// Live accounts in this phone's book — decides which tier is offered. Null
+  /// until read (or when it can't be), which offers the smallest tier.
+  int? _book;
+
   bool get _checkoutReady => Subscription.opener != null;
   bool get _active => _s?.status == 'active' || _s?.status == 'trial';
 
@@ -43,6 +47,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
     _s = Subscription.current;
     Subscription.refresh().then((v) {
       if (mounted) setState(() => _s = v ?? _s);
+    });
+    Subscription.currentBookSize().then((n) {
+      if (mounted) setState(() => _book = n);
     });
   }
 
@@ -117,7 +124,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    final plans = (s?.plans ?? const <Plan>[]).where((p) => !p.isFree).toList()
+    final allPlans = s?.plans ?? const <Plan>[];
+    // Priced by book size: only the tier that covers this book is on offer.
+    final plans = Tiers.forBook(allPlans, _book)
       ..sort((a, b) => a.priceInr.compareTo(b.priceInr));
     // Best value = lowest effective per-month price.
     Plan? best;
@@ -178,9 +187,12 @@ class _PaywallScreenState extends State<PaywallScreen> {
             const SizedBox(height: 14),
             if (plans.isEmpty)
               _plansLoadingOrRetry()
-            else
+            else ...[
+              if (plans.first.tier != null) _tierHeader(plans.first, allPlans),
               for (final p in plans)
                 _planCard(p, isBest: p.code == best?.code, monthlyPerMo: monthly),
+              _allTiers(allPlans),
+            ],
             const SizedBox(height: 20),
             _restoreRow(),
             const SizedBox(height: 18),
@@ -365,6 +377,73 @@ class _PaywallScreenState extends State<PaywallScreen> {
             child: Text(_restoring ? 'Checking…' : 'Retry'),
           ),
         ]),
+      ),
+    );
+  }
+
+  /// Which size band this agent is in, and why — so the price isn't a mystery.
+  Widget _tierHeader(Plan p, List<Plan> all) {
+    final n = _book;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: AppTheme.card(fill: AppTheme.surfaceSoft, radius: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('YOUR PLAN SIZE', style: AppTheme.label(AppTheme.inkMuted)),
+            const SizedBox(height: 4),
+            Text('${Tiers.name(p.tier)} · ${Tiers.rangeLabel(p, all)}',
+                style: AppTheme.display(16, weight: FontWeight.w800)),
+            const SizedBox(height: 3),
+            Text(
+              n == null
+                  ? 'Sync your book and the right plan for its size shows here.'
+                  : 'Based on the $n active account${n == 1 ? '' : 's'} in your book.',
+              style: AppTheme.body(12.5, color: AppTheme.inkMuted, height: 1.35),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Every tier at a glance, worded as on the website. Read-only: the cards
+  /// above are the ones that fit this book, and the server refuses a smaller one.
+  Widget _allTiers(List<Plan> all) {
+    final tiers = <String, List<Plan>>{};
+    for (final p in all.where((p) => !p.isFree && p.tier != null)) {
+      (tiers[p.tier!] ??= []).add(p);
+    }
+    if (tiers.length < 2) return const SizedBox.shrink();
+    final ordered = tiers.entries.toList()
+      ..sort((a, b) => (a.value.first.maxAccounts ?? 1 << 30)
+          .compareTo(b.value.first.maxAccounts ?? 1 << 30));
+    String price(List<Plan> ps, int days, String unit) {
+      final hit = ps.where((p) => (p.durationDays - days).abs() <= 5);
+      return hit.isEmpty ? '' : '${inr(hit.first.priceInr)}/$unit';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Plans by book size',
+              style: AppTheme.body(12.5, weight: FontWeight.w700, color: AppTheme.inkMuted)),
+          const SizedBox(height: 6),
+          for (final e in ordered)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '${Tiers.name(e.key)} · ${Tiers.rangeLabel(e.value.first, all)} · '
+                '${[price(e.value, 30, 'mo'), price(e.value, 365, 'yr')].where((x) => x.isNotEmpty).join(' or ')}',
+                style: AppTheme.body(12, color: AppTheme.inkFaint, height: 1.35),
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -116,6 +116,7 @@ Future<void> main() async {
   // Subscription entitlement (cached instantly, refreshed in the background).
   // Inert until app_config.payments_enabled is turned on.
   Subscription.opener = RazorpayCheckout.open; // wire the native checkout sheet
+  Subscription.bookSize = repo.count; // picks the plan tier for this book
   unawaited(Subscription.init());
 
   // Anonymous analytics: always on for the device (disclosed in the Privacy

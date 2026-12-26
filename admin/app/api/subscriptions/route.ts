@@ -75,6 +75,12 @@ export async function PATCH(req: NextRequest) {
   // grant is access nobody paid for, which is exactly what `trial` means here.
   // Pass planCode explicitly when repairing a real stranded purchase.
   const planCode = b.planCode ? String(b.planCode) : sub?.plan_code ?? "trial";
+  if (b.planCode) {
+    // Granting a named plan (e.g. "Standard Yearly" after an offline payment):
+    // it must exist, or the subscriptions FK rejects the write after the fact.
+    const { data: known } = await sb.from("plans").select("code").eq("code", planCode).maybeSingle();
+    if (!known) return bad(`unknown plan "${planCode}"`);
+  }
   const { error } = await sb.from("subscriptions").upsert({
     agent_id: agentId,
     plan_code: planCode,
@@ -105,6 +111,8 @@ export async function PATCH(req: NextRequest) {
   // additionally refetches with ?fresh=1, since tag invalidation and the refetch
   // can land on different instances.
   revalidateTag("plans");
+  // The Users drawer grants from here too, and reads through its own 15s cache.
+  revalidateTag("users");
   revalidatePath("/payments");
   return NextResponse.json({
     ok: true,

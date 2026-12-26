@@ -16,12 +16,23 @@ class Plan {
   final String code, name;
   final num priceInr;
   final int durationDays;
-  Plan(this.code, this.name, this.priceInr, this.durationDays);
+
+  /// Book-size band this plan is sold in (basic | standard | pro), or null for
+  /// the trial and for plans from before tiers existed.
+  final String? tier;
+
+  /// Most live accounts the plan covers. Null = no ceiling.
+  final int? maxAccounts;
+
+  Plan(this.code, this.name, this.priceInr, this.durationDays,
+      {this.tier, this.maxAccounts});
   factory Plan.fromJson(Map<String, dynamic> j) => Plan(
         j['code'] as String,
         (j['name'] ?? j['code']) as String,
         (j['price_inr'] as num?) ?? 0,
         (j['duration_days'] as num?)?.toInt() ?? 0,
+        tier: j['tier'] as String?,
+        maxAccounts: (j['max_accounts'] as num?)?.toInt(),
       );
 
   /// Same shape as the server's row, so a cached list reloads through
@@ -31,9 +42,58 @@ class Plan {
         'name': name,
         'price_inr': priceInr,
         'duration_days': durationDays,
+        'tier': tier,
+        'max_accounts': maxAccounts,
       };
 
   bool get isFree => priceInr <= 0;
+
+  /// Whether a book of [accounts] live accounts fits under this plan.
+  bool covers(int accounts) => maxAccounts == null || accounts <= maxAccounts!;
+}
+
+/// Plans are priced by book size, as on dopcollect.in/#pricing: Basic covers up
+/// to 300 live accounts, Standard up to 800, Pro has no ceiling. Each tier is
+/// sold monthly and yearly.
+abstract final class Tiers {
+  /// The paid plans of the SMALLEST tier that covers [accounts] — what an agent
+  /// with that book should be offered. Unknown book size (null) offers the
+  /// smallest tier, the same as the `pay` function's fail-open rule: it can't
+  /// refuse what it can't count either.
+  ///
+  /// A price list with no ceilings at all (an older server) is returned whole.
+  static List<Plan> forBook(List<Plan> plans, int? accounts) {
+    final paid = plans.where((p) => !p.isFree).toList();
+    if (paid.every((p) => p.maxAccounts == null && p.tier == null)) return paid;
+    final fits = paid.where((p) => p.covers(accounts ?? 0)).toList();
+    if (fits.isEmpty) return paid;
+    // No ceiling sorts last.
+    int cap(Plan p) => p.maxAccounts ?? 1 << 30;
+    final smallest = fits.map(cap).reduce((a, b) => a < b ? a : b);
+    return fits.where((p) => cap(p) == smallest).toList();
+  }
+
+  /// "Up to 300 accounts", "301 to 800 accounts", "More than 800 accounts" —
+  /// worded as on the website. The lower bound is the next-smaller ceiling in
+  /// [plans].
+  static String rangeLabel(Plan p, List<Plan> plans) {
+    final below = plans
+        .map((x) => x.maxAccounts)
+        .whereType<int>()
+        .where((c) => p.maxAccounts == null || c < p.maxAccounts!)
+        .fold<int?>(null, (m, c) => m == null || c > m ? c : m);
+    if (p.maxAccounts == null) {
+      return below == null ? 'Any number of accounts' : 'More than $below accounts';
+    }
+    return below == null
+        ? 'Up to ${p.maxAccounts} accounts'
+        : '${below + 1} to ${p.maxAccounts} accounts';
+  }
+
+  /// Display name of a tier code: "standard" -> "Standard".
+  static String name(String? tier) => tier == null || tier.isEmpty
+      ? ''
+      : tier[0].toUpperCase() + tier.substring(1);
 }
 
 /// Current entitlement for this agent.
@@ -110,6 +170,21 @@ class Subscription {
 
   /// Set by the release build to the real razorpay_flutter implementation.
   static RazorpayOpener? opener;
+
+  /// How many live accounts are in this phone's book — set at startup to the
+  /// account repository's count. Decides which tier the paywall offers. A seam
+  /// rather than a parameter because the paywall is opened from many places
+  /// (the root gate, Settings, every gatePremium call) that don't all hold the
+  /// repository. Null, or a throw, means "unknown", and the smallest tier shows.
+  static Future<int> Function()? bookSize;
+
+  static Future<int?> currentBookSize() async {
+    try {
+      return await bookSize?.call();
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Last failure reason (order / checkout / verify), for surfacing to the user.
   static String? lastError;
@@ -330,6 +405,12 @@ class Subscription {
       return false;
     }
     final o = await _call({'action': 'order', 'planCode': planCode});
+    if (o != null && o['error'] == 'plan_too_small') {
+      lastError = 'Your book has ${o['accounts']} accounts, and this plan '
+          'covers up to ${o['maxAccounts']}. Choose the plan for your book '
+          'size — tap refresh at the top if it isn\'t showing.';
+      return false;
+    }
     if (o == null || o['ok'] != true) {
       lastError = 'Order failed: ${o?['error'] ?? o?['detail'] ?? 'no response from server'}';
       return false;

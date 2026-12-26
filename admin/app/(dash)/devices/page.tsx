@@ -6,6 +6,7 @@ import { inr, num, when } from "@/lib/format";
 import { peekCached, isFresh, setCached } from "@/lib/clientCache";
 import { usePersisted } from "@/lib/uiState";
 import ReloadButton from "@/components/ReloadButton";
+import { fittingPlans, outgrown, rangeShort, tierName, type TierPlan } from "@/lib/tiers";
 
 type UserRow = {
   device_id: string;
@@ -22,7 +23,10 @@ type UserRow = {
   value: number | null;
   collected: number;
   plan: string | null;
+  plan_code?: string | null;
   sub_status: string | null;
+  /** Live accounts in the synced book — what plan tiers are measured on. */
+  live_accounts?: number | null;
   phone_verified: boolean;
   app_version: string | null;
   first_seen: string | null;
@@ -30,7 +34,7 @@ type UserRow = {
   active: boolean;
 };
 type Labels = Record<string, string>;
-type Data = { rows: UserRow[]; totals: { agents?: number; verified?: number; active?: number; installs?: number; accounts?: number; value?: number; collected?: number; lists?: number; subscribers?: number }; region_labels?: Labels };
+type Data = { rows: UserRow[]; totals: { agents?: number; verified?: number; active?: number; installs?: number; accounts?: number; value?: number; collected?: number; lists?: number; subscribers?: number }; region_labels?: Labels; plans?: TierPlan[] };
 
 type SortKey = "name" | "mobile" | "signed_in" | "region" | "accounts" | "value" | "collected" | "plan" | "app_version" | "last_seen";
 const COLS: { key: SortKey; label: string; num?: boolean }[] = [
@@ -284,7 +288,12 @@ export default function Users() {
                         <Cell right className="font-semibold">{r.accounts != null ? num(r.accounts) : <span className="text-faint">—</span>}</Cell>
                         <Cell right className="font-semibold">{r.value != null ? inr(r.value) : <span className="text-faint">—</span>}</Cell>
                         <Cell right>{r.collected ? inr(r.collected) : <span className="text-faint">—</span>}</Cell>
-                        <Cell>{r.plan ? <Pill tone={r.sub_status === "expired" ? "r" : "g"}>{r.plan}</Pill> : <span className="text-faint">—</span>}</Cell>
+                        <Cell>
+                          {r.plan ? <Pill tone={r.sub_status === "expired" ? "r" : "g"}>{r.plan}</Pill> : <span className="text-faint">—</span>}
+                          {outgrown(r.plan_code, d?.plans ?? [], r.live_accounts) && (
+                            <span className="ml-1" title="Their book is bigger than this plan covers — move them up at renewal"><Pill tone="r">outgrown</Pill></span>
+                          )}
+                        </Cell>
                         <Cell>{r.app_version || <span className="text-faint">—</span>}</Cell>
                         <Cell className="text-muted whitespace-nowrap">{r.last_seen ? when(r.last_seen) : "—"}</Cell>
                         <Cell><Pill tone={r.active ? "g" : "r"}>{r.active ? "active" : "dormant"}</Pill></Cell>
@@ -315,6 +324,7 @@ export default function Users() {
       {open && (
         <AgentDrawer
           row={open}
+          plans={d?.plans ?? []}
           district={regionOf(open.region)}
           onClose={() => setOpen(null)}
           onChanged={reload}
@@ -340,8 +350,9 @@ const formOf = (r: UserRow): EditForm => ({
   sol_id: r.region ?? "",
 });
 
-function AgentDrawer({ row, district, onClose, onChanged, onRemoved }: {
+function AgentDrawer({ row, plans, district, onClose, onChanged, onRemoved }: {
   row: UserRow;
+  plans: TierPlan[];
   district: string | null;
   onClose: () => void;
   onChanged: () => void | Promise<void>;
@@ -412,8 +423,9 @@ function AgentDrawer({ row, district, onClose, onChanged, onRemoved }: {
     }
   }
 
-  /// `days` of 0 ends access now; negative takes time back.
-  async function grant(days: number) {
+  /// `days` of 0 ends access now; negative takes time back. With `planCode`,
+  /// the grant is a whole plan (its days, labelled with it).
+  async function grant(days: number, planCode?: string) {
     if (!row.agent_id) return;
     setGranting(days);
     setGrantMsg(null);
@@ -424,7 +436,7 @@ function AgentDrawer({ row, district, onClose, onChanged, onRemoved }: {
         body: JSON.stringify(
           days === 0
             ? { agentId: row.agent_id, endNow: true }
-            : { agentId: row.agent_id, addDays: days },
+            : { agentId: row.agent_id, addDays: days, ...(planCode ? { planCode } : {}) },
         ),
       });
       const j = await res.json();
@@ -580,9 +592,10 @@ function AgentDrawer({ row, district, onClose, onChanged, onRemoved }: {
             )}
           </div>
 
-          {/* Access is granted by hand for now — pricing is agreed per agent
-              from their book size and usage, so this is the control that
-              actually decides whether they can work. */}
+          {/* Access by hand: a whole plan for their book size (for a payment
+              taken outside the app), loose days, or an end. Plans are priced by
+              book size — lib/tiers.ts — so the plan offered here is the one the
+              app would sell them. */}
           <div className="card p-4">
             <div className="lbl !text-micro mb-2">Access</div>
             {!row.agent_id ? (
@@ -600,7 +613,36 @@ function AgentDrawer({ row, district, onClose, onChanged, onRemoved }: {
                       : "No record yet"}
                   </span>
                   {row.plan && <Pill>{row.plan}</Pill>}
+                  {outgrown(row.plan_code, plans, row.live_accounts) && <Pill tone="r">outgrown</Pill>}
                 </div>
+                {(() => {
+                  const fit = fittingPlans(plans, row.live_accounts);
+                  return (
+                    <>
+                      <p className="text-meta text-muted mb-2">
+                        {row.live_accounts == null
+                          ? "Book not synced to the cloud yet — plan size unknown."
+                          : <>Book: <b>{num(row.live_accounts)}</b> live accounts
+                              {fit[0] && <> → <b>{tierName(fit[0].tier)}</b> ({rangeShort(fit[0], plans)})</>}</>}
+                      </p>
+                      {fit.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mb-3">
+                          {fit.map((p) => (
+                            <button key={p.code} className="btn"
+                              disabled={granting !== null}
+                              title={`Paid outside the app? Grant ${p.name}: ${p.duration_days} days, stacked on what's left.`}
+                              onClick={() => {
+                                if (confirm(`Grant ${p.name} (${p.duration_days} days, ₹${p.price_inr}) to ${row.agent_id}?`))
+                                  grant(p.duration_days, p.code);
+                              }}>
+                              {granting === p.duration_days ? "…" : `Grant ${p.name}`}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
                 <p className="text-meta text-faint mb-3">
                   Adding days stacks on whatever is left, exactly like a real
                   purchase — time already given is never burned.

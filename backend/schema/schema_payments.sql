@@ -1,28 +1,54 @@
 -- ============================================================================
 -- DOP Collect — subscriptions & payments (Razorpay).
--- Run AFTER schema.sql. Safe to re-run. Only the `pay` edge function (service
+-- Run AFTER schema.sql, schema_otp.sql and schema_book.sql. Safe to re-run. Only the `pay` edge function (service
 -- role) writes subscriptions/payments; the app reads plans (anon) + calls `pay`.
 --
 -- Entitlement is keyed by the DOP agent_id (portal login) — stable per agent,
 -- no OTP needed. Everything is gated by app_config.payments_enabled (ships off).
 -- ============================================================================
 
--- Plans the app offers. Dashboard-editable (prices are placeholders — set real
--- ones in the Config/Plans page). Trial is just a 0-price plan.
+-- Plans the app offers. Dashboard-editable (Plans page). Trial is just a
+-- 0-price plan.
 create table if not exists public.plans (
-  code          text primary key,              -- trial | monthly | quarterly | yearly
+  code          text primary key,              -- trial | basic_m | basic_y | standard_m | ...
   name          text not null,
   price_inr     numeric(10,2) not null default 0,
   duration_days int not null,
   active        boolean default true,
   sort          int default 0
 );
-insert into public.plans (code, name, price_inr, duration_days, active, sort) values
-  ('trial',     'Free trial', 0,    14,  true, 0),
-  ('monthly',   'Monthly',    199,  30,  true, 1),
-  ('quarterly', 'Quarterly',  499,  90,  true, 2),
-  ('yearly',    'Yearly',     1499, 365, true, 3)
+
+-- Book-size tiers — the same three plans dopcollect.in/#pricing sells.
+--   tier          which size band a plan belongs to (basic | standard | pro);
+--                 a tier is sold monthly and yearly, as two plan rows.
+--   max_accounts  the most LIVE accounts (not closed, not deleted) the plan
+--                 covers. NULL = no ceiling (Pro, and the trial).
+-- `pay` refuses to sell a tier whose ceiling is below the agent's synced book;
+-- the app shows only the tier that fits; the dashboard flags an agent who has
+-- outgrown their plan. Change a ceiling or price on the Plans page — all three
+-- read it from here.
+alter table public.plans add column if not exists tier         text;
+alter table public.plans add column if not exists max_accounts int;
+
+insert into public.plans (code, name, price_inr, duration_days, active, sort, tier, max_accounts) values
+  ('trial',      'Free trial',       0,    60,  true, 0, null,       null),
+  ('basic_m',    'Basic Monthly',    149,  30,  true, 1, 'basic',    300),
+  ('basic_y',    'Basic Yearly',     1499, 365, true, 2, 'basic',    300),
+  ('standard_m', 'Standard Monthly', 299,  30,  true, 3, 'standard', 800),
+  ('standard_y', 'Standard Yearly',  2999, 365, true, 4, 'standard', 800),
+  ('pro_m',      'Pro Monthly',      499,  30,  true, 5, 'pro',      null),
+  ('pro_y',      'Pro Yearly',       4999, 365, true, 6, 'pro',      null)
 on conflict (code) do nothing;
+
+-- The 60-day free trial comes first. Set explicitly because a project seeded
+-- before the tiers has a 14-day trial row that the insert above won't touch.
+update public.plans set duration_days = 60 where code = 'trial';
+
+-- The pre-tier plans (one price for every book size) are retired, not
+-- deleted: orders and subscriptions may reference them, and an order placed
+-- while one was on sale must still activate. `pay` only SELLS active plans.
+update public.plans set active = false
+  where code in ('monthly', 'quarterly', 'yearly');
 
 -- Server record of every Razorpay order we create. verify + the webhook read
 -- the plan/agent from HERE (never from the client), so a client can't pay for a
@@ -75,8 +101,9 @@ create policy "anon read plans" on public.plans for select to anon using (true);
 -- Config: master switch (ship OFF) + trial length. Razorpay keys are Supabase
 -- secrets (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET), never in these tables.
 insert into public.app_config (key, value) values
-  ('payments_enabled', 'false'::jsonb),
-  ('trial_days',       '14'::jsonb)
+  ('payments_enabled',   'false'::jsonb),
+  ('self_serve_billing', 'false'::jsonb),
+  ('trial_days',         '60'::jsonb)
 on conflict (key) do nothing;
 
 -- Revenue + active-subscriber views for the dashboard.
@@ -96,3 +123,17 @@ create or replace view public.v_mrr as
   from public.payments
   where status = 'success' and provider = 'razorpay'
   group by 1 order by 1;
+
+-- Live book size per agent — what the plan tiers are measured against. Same
+-- rule `pay` enforces at checkout: not deleted, not closed. One row per agent,
+-- so the dashboard can read it without paging through every account (a plain
+-- select on book_accounts stops at PostgREST's 1,000-row cap).
+create or replace view public.v_book_size as
+  select a.id as account_id, a.agent_id,
+         count(b.account_number) filter (where not b.deleted and b.closed_at is null)::int as live_accounts
+  from public.accounts a
+  left join public.book_accounts b on b.account_id = a.id
+  group by a.id, a.agent_id;
+-- Views read past RLS; keep this one (and the two above) away from the anon key
+-- that ships in the app. backend/schema/schema_lock_views.sql does every view.
+revoke all on public.v_book_size, public.v_subscriptions, public.v_mrr from anon, authenticated;

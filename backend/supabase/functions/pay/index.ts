@@ -50,6 +50,10 @@ interface PlanRow {
   name?: string;
   price_inr?: number;
   duration_days?: number;
+  /** Book-size band (basic | standard | pro). Null for the trial. */
+  tier?: string | null;
+  /** Most LIVE accounts this plan covers. Null = no ceiling. */
+  max_accounts?: number | null;
 }
 
 async function sha256(s: string): Promise<string> {
@@ -77,12 +81,15 @@ Deno.serve(async (req) => {
   const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET") || "";
 
   /**
-   * The DOP agent id this session belongs to, or null when the token is
-   * missing, unknown, revoked or the account is disabled. Identity comes from
-   * here and nowhere else — a client-supplied agent id is only a claim, and
-   * agent ids are printed on receipts.
+   * Who this session belongs to — the DOP agent id, plus the `accounts` row id
+   * their synced book is filed under — or null when the token is missing,
+   * unknown, revoked or the account is disabled. Identity comes from here and
+   * nowhere else — a client-supplied agent id is only a claim, and agent ids
+   * are printed on receipts.
    */
-  const sessionAgent = async (token: string): Promise<string | null> => {
+  const sessionAgent = async (
+    token: string,
+  ): Promise<{ agentId: string; accountId: string } | null> => {
     if (!token) return null;
     const { data: s } = await sb
       .from("device_sessions")
@@ -94,7 +101,7 @@ Deno.serve(async (req) => {
       .from("accounts").select("agent_id, disabled").eq("id", s.account_id).maybeSingle();
     if (!acct || acct.disabled) return null;
     const id = String(acct.agent_id ?? "").trim();
-    return id || null;
+    return id ? { agentId: id, accountId: String(s.account_id) } : null;
   };
 
   try {
@@ -103,7 +110,8 @@ Deno.serve(async (req) => {
     // Identity from the session token only — never from body.agentId. Null
     // here means "we don't know who this is", not "reject": see the `status`
     // branch below, which still has a public half.
-    const agentId = await sessionAgent(String(body.token || ""));
+    const who = await sessionAgent(String(body.token || ""));
+    const agentId = who?.agentId ?? null;
 
     // --- Abuse guard: optional Play Integrity + rate limits (per device, per
     // IP, per agent) — same posture as the groq/ingest proxies. Order/verify are
@@ -338,6 +346,33 @@ Deno.serve(async (req) => {
       const plan = (plans as PlanRow[]).find((p) => p.code === String(body.planCode));
       if (!plan || Number(plan.price_inr) <= 0 || Number(plan.duration_days) <= 0)
         return json({ ok: false, error: "bad_plan" }, 400);
+      // Plans are priced by book size (dopcollect.in/#pricing): Basic covers up
+      // to 300 live accounts, Standard up to 800, Pro has no ceiling. The app
+      // only offers the tier that fits, but a stale screen or a modified client
+      // could still ask for a smaller one, so the ceiling is checked here
+      // against the book the agent has synced to us.
+      //
+      // Counted on the SERVER copy, never a number the client sends. Fails open
+      // when there is nothing to count (cloud sync hasn't run yet) or the count
+      // errors: refusing a paying agent because our own read broke is the worse
+      // failure, and the dashboard flags anyone over their plan afterwards.
+      const ceiling = plan.max_accounts;
+      if (ceiling !== null && ceiling !== undefined && who) {
+        const { count, error: countErr } = await sb
+          .from("book_accounts")
+          .select("account_number", { count: "exact", head: true })
+          .eq("account_id", who.accountId)
+          .eq("deleted", false)
+          .is("closed_at", null);
+        if (countErr) {
+          console.error("book size unavailable — tier not enforced", agentId, countErr);
+        } else if ((count ?? 0) > Number(ceiling)) {
+          return json({
+            ok: false, error: "plan_too_small",
+            accounts: count, maxAccounts: Number(ceiling),
+          }, 400);
+        }
+      }
       const rzp = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: {

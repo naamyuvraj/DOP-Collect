@@ -20,7 +20,7 @@ export interface Db {
    */
   failWrite?: {
     table: string;
-    op?: "insert" | "upsert" | "update";
+    op?: "insert" | "upsert" | "update" | "select";
     error: { code?: string; message: string };
   };
   /** Every rpc() call, and what it returned. */
@@ -60,7 +60,7 @@ export function newDb(seed: Partial<Db["tables"]> = {}): Db {
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
-class Query implements PromiseLike<{ data: unknown; error: unknown }> {
+class Query implements PromiseLike<{ data: unknown; error: unknown; count?: number }> {
   private filters: { col: string; val: unknown }[] = [];
   private negFilters: { col: string; val: unknown }[] = [];
   private inFilter: { col: string; vals: unknown[] } | null = null;
@@ -69,6 +69,9 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   private limitN: number | null = null;
   private mode: "many" | "maybeSingle" | "single" = "many";
   private returnRows = false;
+  /** `select(cols, { count: "exact", head })` — PostgREST's row count. */
+  private wantCount = false;
+  private headOnly = false;
 
   constructor(
     private db: Db,
@@ -78,9 +81,11 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     private onConflict?: string,
   ) {}
 
-  select(_cols?: string) {
+  select(_cols?: string, opts?: { count?: string; head?: boolean }) {
     // On a write, .select() means "give me the row back".
     if (this.op !== "select") this.returnRows = true;
+    if (opts?.count) this.wantCount = true;
+    if (opts?.head) this.headOnly = true;
     return this;
   }
   eq(col: string, val: unknown) { this.filters.push({ col, val }); return this; }
@@ -122,7 +127,7 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     return true;
   }
 
-  private run(): { data: unknown; error: unknown } {
+  private run(): { data: unknown; error: unknown; count?: number } {
     const all = this.rows();
 
     const fail = this.db.failWrite;
@@ -189,6 +194,10 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
       });
     }
     if (this.limitN !== null) out = out.slice(0, this.limitN);
+    if (this.wantCount) {
+      const shaped = this.shape(out);
+      return { ...shaped, data: this.headOnly ? null : shaped.data, count: hits.length };
+    }
     return this.shape(out);
   }
 
@@ -203,7 +212,7 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
   }
 
   then<A, B>(
-    onOk?: ((v: { data: unknown; error: unknown }) => A | PromiseLike<A>) | null,
+    onOk?: ((v: { data: unknown; error: unknown; count?: number }) => A | PromiseLike<A>) | null,
     onErr?: ((e: unknown) => B | PromiseLike<B>) | null,
   ): PromiseLike<A | B> {
     return Promise.resolve(this.run()).then(onOk, onErr);
@@ -214,7 +223,8 @@ export function makeClient(db: Db) {
   return {
     from(table: string) {
       return {
-        select: (cols?: string) => new Query(db, table, "select").select(cols),
+        select: (cols?: string, o?: { count?: string; head?: boolean }) =>
+          new Query(db, table, "select").select(cols, o),
         insert: (p: Row | Row[]) => new Query(db, table, "insert", p),
         upsert: (p: Row | Row[], o?: { onConflict?: string }) =>
           new Query(db, table, "upsert", p, o?.onConflict),

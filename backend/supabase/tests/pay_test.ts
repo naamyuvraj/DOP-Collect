@@ -208,6 +208,98 @@ Deno.test("billing open: buying works again", async () => {
 });
 
 // ---------------------------------------------------------------------------
+// Tiers — plans are priced by book size (dopcollect.in/#pricing)
+// ---------------------------------------------------------------------------
+
+/** The fixture plus the website's three tiers and `live` synced accounts. */
+async function tiered(live: number, { closed = 0, deleted = 0 } = {}): Promise<Db> {
+  const db = await seeded();
+  db.tables.plans.push(
+    { code: "basic_m", name: "Basic Monthly", price_inr: 149, duration_days: 30, active: true, sort: 3, tier: "basic", max_accounts: 300 },
+    { code: "standard_m", name: "Standard Monthly", price_inr: 299, duration_days: 30, active: true, sort: 4, tier: "standard", max_accounts: 800 },
+    { code: "pro_m", name: "Pro Monthly", price_inr: 499, duration_days: 30, active: true, sort: 5, tier: "pro", max_accounts: null },
+  );
+  const mine = db.tables.accounts.find((a) => a.agent_id === MINE)!.id;
+  const theirs = db.tables.accounts.find((a) => a.agent_id === THEIRS)!.id;
+  const book = (accountId: unknown, n: number, extra: Record<string, unknown>) =>
+    Array.from({ length: n }, (_, i) => ({
+      account_id: accountId, account_number: `${String(extra.tag)}${i}`,
+      deleted: false, closed_at: null, ...extra,
+    }));
+  db.tables.book_accounts = [
+    ...book(mine, live, { tag: "L" }),
+    ...book(mine, closed, { tag: "C", closed_at: "2026-01-01" }),
+    ...book(mine, deleted, { tag: "D", deleted: true }),
+    // A neighbour's big book must not count against me.
+    ...book(theirs, 2000, { tag: "T" }),
+  ];
+  return db;
+}
+
+const rzpOk = {
+  env: ENV,
+  reply: (url: string) =>
+    url.includes("razorpay")
+      ? { status: 200, json: { id: "order_T", amount: 14900, currency: "INR" } }
+      : { status: 200, json: {} },
+};
+
+Deno.test("tiers: a book that fits buys its tier", async () => {
+  const db = await tiered(300); // exactly the Basic ceiling
+  begin(db, rzpOk);
+  const res = await post(handler, { action: "order", planCode: "basic_m", token: MY_TOKEN });
+  assertEquals(res.json.ok, true);
+  assertEquals(db.tables.orders.length, 1);
+});
+
+Deno.test("tiers: an outgrown tier is refused before Razorpay is asked", async () => {
+  const db = await tiered(301);
+  begin(db, rzpOk);
+  const res = await post(handler, { action: "order", planCode: "basic_m", token: MY_TOKEN });
+  assertEquals(res.status, 400);
+  assertEquals(res.json.error, "plan_too_small");
+  assertEquals(res.json.accounts, 301);
+  assertEquals(res.json.maxAccounts, 300);
+  assertEquals(db.tables.orders.length, 0);
+  assertEquals(fetchCalls.length, 0);
+});
+
+Deno.test("tiers: closed and deleted accounts don't count", async () => {
+  const db = await tiered(250, { closed: 100, deleted: 100 });
+  begin(db, rzpOk);
+  const res = await post(handler, { action: "order", planCode: "basic_m", token: MY_TOKEN });
+  assertEquals(res.json.ok, true);
+});
+
+Deno.test("tiers: a bigger tier than needed is allowed, Pro has no ceiling", async () => {
+  for (const code of ["standard_m", "pro_m"]) {
+    const db = await tiered(120);
+    begin(db, rzpOk);
+    const res = await post(handler, { action: "order", planCode: code, token: MY_TOKEN });
+    assertEquals(res.json.ok, true, code);
+  }
+  const big = await tiered(1500);
+  begin(big, rzpOk);
+  const res = await post(handler, { action: "order", planCode: "pro_m", token: MY_TOKEN });
+  assertEquals(res.json.ok, true);
+});
+
+Deno.test("tiers: no synced book yet fails open", async () => {
+  const db = await tiered(0);
+  begin(db, rzpOk);
+  const res = await post(handler, { action: "order", planCode: "basic_m", token: MY_TOKEN });
+  assertEquals(res.json.ok, true);
+});
+
+Deno.test("tiers: a broken count fails open rather than blocking a payment", async () => {
+  const db = await tiered(900);
+  db.failWrite = { table: "book_accounts", op: "select", error: { code: "57014", message: "timeout" } };
+  begin(db, rzpOk);
+  const res = await post(handler, { action: "order", planCode: "basic_m", token: MY_TOKEN });
+  assertEquals(res.json.ok, true);
+});
+
+// ---------------------------------------------------------------------------
 // P2 — you may only buy what the price list offers
 // ---------------------------------------------------------------------------
 

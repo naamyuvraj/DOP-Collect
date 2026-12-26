@@ -5,6 +5,7 @@ import { Card, Empty, Kpi, KpiSkeletons, Pill, Skel, Table, Td, Th, Toggle } fro
 import { inr, num } from "@/lib/format";
 import { hasAccess, isFreeAccess, isPaying, paidPlanCodes, planLabel } from "@/lib/subs";
 import { peekCached, isFresh, setCached } from "@/lib/clientCache";
+import { fittingPlans, outgrown, rangeShort, tierName } from "@/lib/tiers";
 
 type Plan = {
   code: string;
@@ -13,6 +14,10 @@ type Plan = {
   duration_days: number;
   active: boolean;
   sort: number;
+  /** Book-size band (basic | standard | pro). Blank for the trial. */
+  tier: string | null;
+  /** Most live accounts covered. Null = no ceiling. */
+  max_accounts: number | null;
 };
 type Sub = {
   agent_id: string;
@@ -25,16 +30,18 @@ type Sub = {
   /** True when a real subscriptions row backs this, not a derived trial. */
   has_row: boolean;
   current_period_end: string;
+  /** Live accounts in their synced book. Null until it has synced. */
+  live_accounts: number | null;
 };
 type Data = {
   plans: Plan[];
-  config: { payments_enabled: boolean; trial_days: number };
+  config: { payments_enabled: boolean; self_serve_billing: boolean; trial_days: number };
   subscribers: Sub[];
   mrr: { day: string; revenue: number; payments: number }[];
 };
 
 
-const empty: Plan = { code: "", name: "", price_inr: 0, duration_days: 30, active: true, sort: 99 };
+const empty: Plan = { code: "", name: "", price_inr: 0, duration_days: 30, active: true, sort: 99, tier: "", max_accounts: null };
 
 export default function Plans() {
   /// Which slice of the roster to show. Defaults to everyone — the table used to
@@ -83,7 +90,7 @@ export default function Plans() {
     setTimeout(() => setFlash(""), 1600);
   }
 
-  async function setConfig(key: "payments_enabled" | "trial_days", value: unknown) {
+  async function setConfig(key: "payments_enabled" | "self_serve_billing" | "trial_days", value: unknown) {
     setData((d) => (d ? { ...d, config: { ...d.config, [key]: value } } : d));
     await fetch("/api/plans", {
       method: "PUT",
@@ -186,6 +193,8 @@ export default function Plans() {
   }
 
   const on = data.config.payments_enabled !== false;
+  const selfServe = data.config.self_serve_billing === true;
+  const onSale = rows.filter((r) => r.active && Number(r.price_inr) > 0);
   // This tab happened to be right while the others were wrong, but only because
   // /api/plans coerces a null plan_code to "trial" on the way out. Use the same
   // price rule as everywhere else so it is right on purpose — see lib/subs.ts.
@@ -234,6 +243,24 @@ export default function Plans() {
         </div>
       </Card>
 
+      {/* Whether agents can BUY in the app. Separate from the paywall: with this
+          off, access is granted by hand below and the app shows only the trial. */}
+      <Card className="mt-3" tone={selfServe ? "accent" : undefined}>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <div className="font-semibold text-lead">
+              In-app buying {selfServe ? "is OPEN" : "is CLOSED"}
+            </div>
+            <div className="text-muted text-body mt-0.5 max-w-xl">
+              {selfServe
+                ? "Agents see the plan for their book size and can pay with Razorpay. The server refuses a tier smaller than their synced book."
+                : "No plan cards or checkout in the app — the server refuses any order. Agents see their trial; grant access by hand below."}
+            </div>
+          </div>
+          <Toggle on={selfServe} onChange={(v) => setConfig("self_serve_billing", v)} />
+        </div>
+      </Card>
+
       <div className="grid gap-4 grid-cols-2 md:grid-cols-4 mt-4 stagger">
         <Kpi label="Paying" value={num(paidSubs.length)} sub="excl. trials" focal />
         <Kpi label="With access" value={num(withAccess.length)} sub="incl. trials" />
@@ -249,6 +276,7 @@ export default function Plans() {
           <thead>
             <tr>
               <Th>Code</Th><Th>Name</Th><Th>Price (₹)</Th><Th>Days</Th>
+              <Th>Tier</Th><Th>Max accounts</Th>
               <Th>Sort</Th><Th>Offered</Th><Th></Th>
             </tr>
           </thead>
@@ -261,6 +289,8 @@ export default function Plans() {
                 <Td><input className="input py-1.5 w-32" placeholder="name" value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} /></Td>
                 <Td><input type="number" className="input py-1.5 w-24" value={adding.price_inr} onChange={(e) => setAdding({ ...adding, price_inr: Number(e.target.value) })} /></Td>
                 <Td><input type="number" className="input py-1.5 w-20" value={adding.duration_days} onChange={(e) => setAdding({ ...adding, duration_days: Number(e.target.value) })} /></Td>
+                <Td><input className="input py-1.5 w-24" placeholder="basic" value={adding.tier ?? ""} onChange={(e) => setAdding({ ...adding, tier: e.target.value })} /></Td>
+                <Td><input type="number" className="input py-1.5 w-24" placeholder="no limit" value={adding.max_accounts ?? ""} onChange={(e) => setAdding({ ...adding, max_accounts: e.target.value === "" ? null : Number(e.target.value) })} /></Td>
                 <Td><input type="number" className="input py-1.5 w-16" value={adding.sort} onChange={(e) => setAdding({ ...adding, sort: Number(e.target.value) })} /></Td>
                 <Td className="text-muted text-xs">—</Td>
                 <Td>
@@ -284,6 +314,16 @@ export default function Plans() {
                     onChange={(e) => edit(p.code, { duration_days: Number(e.target.value) })}
                     title={p.code === "trial" ? "Free-trial length granted to every new agent" : undefined}
                   />
+                </Td>
+                <Td>
+                  <input className="input py-1.5 w-24" placeholder={p.code === "trial" ? "—" : "basic"}
+                    value={p.tier ?? ""} onChange={(e) => edit(p.code, { tier: e.target.value })} />
+                </Td>
+                <Td>
+                  <input type="number" className="input py-1.5 w-24" placeholder="no limit"
+                    title="Most LIVE accounts this plan covers. Blank = no limit. The app offers the smallest tier that fits; the server refuses a smaller one."
+                    value={p.max_accounts ?? ""}
+                    onChange={(e) => edit(p.code, { max_accounts: e.target.value === "" ? null : Number(e.target.value) })} />
                 </Td>
                 <Td><input type="number" className="input py-1.5 w-16" value={p.sort} onChange={(e) => edit(p.code, { sort: Number(e.target.value) })} /></Td>
                 <Td><Toggle on={p.active} onChange={(v) => toggleActive(p, v)} /></Td>
@@ -309,7 +349,10 @@ export default function Plans() {
         <p className="text-muted text-xs mt-3">
           The app reads this list live — flipping <b>Offered</b> off hides a tier from every install on their next
           refresh. The <b>trial</b> row’s <b>Days</b> is the free-trial length granted to every new agent (edit it here,
-          then Save). Deleting a plan with existing subscribers is blocked; deactivate it instead.
+          then Save). <b>Tier</b> groups a monthly and a yearly plan into one book-size band; <b>Max accounts</b> is
+          that band’s ceiling in live accounts (blank = no limit) — the app shows each agent only the band their book
+          fits, and checkout refuses a smaller one. Deleting a plan with existing subscribers is blocked; deactivate
+          it instead.
         </p>
       </Card>
 
@@ -335,7 +378,7 @@ export default function Plans() {
             }>
         <Table>
           <thead>
-            <tr><Th>Agent</Th><Th>Plan</Th><Th>Status</Th><Th num>Days left</Th><Th>Renews / ended</Th><Th>Fix access</Th></tr>
+            <tr><Th>Agent</Th><Th num>Book</Th><Th>Fits</Th><Th>Plan</Th><Th>Status</Th><Th num>Days left</Th><Th>Renews / ended</Th><Th>Fix access</Th></tr>
           </thead>
           <tbody>
             {shown.slice(0, 100).map((s) => (
@@ -344,7 +387,25 @@ export default function Plans() {
                   <div className="font-semibold">{s.agent_name || "—"}</div>
                   <div className="font-mono text-micro text-muted">{s.agent_id}</div>
                 </Td>
-                <Td>{planLabel(s, rows)}</Td>
+                <Td num className="font-semibold">
+                  {s.live_accounts == null ? <span className="text-muted font-normal" title="Book not synced to the cloud yet">—</span> : num(s.live_accounts)}
+                </Td>
+                <Td>
+                  {(() => {
+                    const fit = fittingPlans(rows, s.live_accounts)[0];
+                    return fit
+                      ? <span title={`${rangeShort(fit, rows)} accounts`}>{tierName(fit.tier)}</span>
+                      : <span className="text-muted">—</span>;
+                  })()}
+                </Td>
+                <Td>
+                  <div className="flex items-center gap-1.5">
+                    {planLabel(s, rows)}
+                    {outgrown(s.plan_code, rows, s.live_accounts) && (
+                      <Pill tone="r">outgrown</Pill>
+                    )}
+                  </div>
+                </Td>
                 <Td>
                   <Pill tone={s.status === "active" ? "g" : s.status === "trial" ? "b" : "r"}>{s.status}</Pill>
                 </Td>
@@ -365,6 +426,29 @@ export default function Plans() {
                         +{d}d
                       </button>
                     ))}
+                    <select
+                      className="input py-1 px-1.5 text-xs w-32"
+                      value=""
+                      disabled={busy === `sub:${s.agent_id}` || !onSale.length}
+                      title="Grant a whole plan — its days, labelled with that plan. For a payment taken outside the app."
+                      onChange={(e) => {
+                        const p = onSale.find((x) => x.code === e.target.value);
+                        if (p && confirm(`Grant ${p.name} (${p.duration_days} days) to ${s.agent_id}?`))
+                          adjust(s.agent_id, { addDays: p.duration_days, planCode: p.code }, `granted ${p.name}`);
+                      }}
+                    >
+                      <option value="">Grant plan…</option>
+                      {(() => {
+                        const fit = new Set(fittingPlans(rows, s.live_accounts).map((p) => p.code));
+                        return [...onSale]
+                          .sort((a, b) => Number(fit.has(b.code)) - Number(fit.has(a.code)) || a.sort - b.sort)
+                          .map((p) => (
+                            <option key={p.code} value={p.code}>
+                              {fit.has(p.code) ? "★ " : ""}{p.name}
+                            </option>
+                          ));
+                      })()}
+                    </select>
                     <button
                       className="btn btn-ghost py-1 px-2 text-xs"
                       title="End access now — use after a full refund"

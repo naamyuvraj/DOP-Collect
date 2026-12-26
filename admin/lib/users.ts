@@ -1,6 +1,7 @@
 import { admin, dbConfigured } from "./supabase";
 import { solOf } from "./agentId";
 import { isPaying, paidPlanCodes, type PlanLike } from "./subs";
+import type { TierPlan } from "./tiers";
 
 // Single source of truth for AGENT-LEVEL metrics. Both the Users tab and the
 // Overview read this, so every number agrees. The unit is the AGENT (a real DOP
@@ -44,7 +45,16 @@ export type UserRow = {
   value: number | null;
   collected: number;
   plan: string | null;
+  /** Code of the plan above (`trial` for free access), for tier checks. */
+  plan_code: string | null;
   sub_status: string | null;
+  /**
+   * LIVE accounts in their synced book (not closed, not deleted) — the number
+   * plan tiers are measured against, counted exactly as `pay` counts it at
+   * checkout. Null until their book has synced to the cloud. `accounts` above
+   * is the app's own reported count and can include closed accounts.
+   */
+  live_accounts: number | null;
   phone_verified: boolean;
   onboarded: boolean; // has a real identity (agent id / verified / synced / named)
   app_version: string | null;
@@ -75,14 +85,20 @@ export type UsersTotals = {
   ai_queries: number; // assistant questions asked
 };
 
-export type UsersData = { rows: UserRow[]; totals: UsersTotals; region_labels: Record<string, string> };
+export type UsersData = {
+  rows: UserRow[];
+  totals: UsersTotals;
+  region_labels: Record<string, string>;
+  /** The whole price list, so tier checks need no second fetch. */
+  plans: TierPlan[];
+};
 
 export async function computeUsers(): Promise<UsersData> {
   const empty: UsersTotals = { agents: 0, verified: 0, active: 0, installs: 0, accounts: 0, value: 0, collected: 0, lists: 0, subscribers: 0, ai_queries: 0 };
-  if (!dbConfigured()) return { rows: [], totals: empty, region_labels: {} };
+  if (!dbConfigured()) return { rows: [], totals: empty, region_labels: {}, plans: [] };
   const sb = admin();
 
-  const [baseRes, devRes, subRes, syncRes, submitRes, cfgRes, sessRes, acctRes, aiRes, payCfgRes, planRes, bookAcctRes, bookLotRes] = await Promise.all([
+  const [baseRes, devRes, subRes, syncRes, submitRes, cfgRes, sessRes, acctRes, aiRes, payCfgRes, planRes, bookAcctRes, bookLotRes, bookSizeRes] = await Promise.all([
     sb.from("v_devices").select("*"),
     sb.from("devices").select("*"),
     sb.from("v_subscriptions").select("agent_id,plan_name,plan_code,status"),
@@ -95,9 +111,12 @@ export async function computeUsers(): Promise<UsersData> {
     sb.from("app_config").select("key,value").in("key", ["payments_enabled", "trial_days"]),
     // Every plan, not just the trial: `subscribers` is decided on price now, so
     // it needs to know which codes actually charge.
-    sb.from("plans").select("code,name,price_inr,duration_days"),
+    sb.from("plans").select("code,name,price_inr,duration_days,active,sort,tier,max_accounts").order("sort"),
     sb.from("book_accounts").select("account_id,denomination_amount").eq("deleted", false),
     sb.from("book_lots").select("account_id,total_amount").eq("deleted", false),
+    // One row per agent (schema_payments.sql). Missing before that file is
+    // re-run — then live_accounts is simply null and no tier is shown.
+    sb.from("v_book_size").select("account_id,agent_id,live_accounts"),
   ]);
 
   const base = (baseRes.error ? (devRes.data as any[]) : (baseRes.data as any[])) || [];
@@ -107,6 +126,15 @@ export async function computeUsers(): Promise<UsersData> {
   const submits = (submitRes.data as any[]) || [];
   const bookAccts = (bookAcctRes.data as any[]) || [];
   const bookLots = (bookLotRes.data as any[]) || [];
+
+  const liveByAccountId = new Map<string, number>();
+  const liveByAgentId = new Map<string, number>();
+  for (const r of (bookSizeRes.data as any[]) || []) {
+    const n = Number(r.live_accounts) || 0;
+    if (!n) continue; // nothing synced yet — unknown, not "zero accounts"
+    if (r.account_id) liveByAccountId.set(r.account_id, n);
+    if (r.agent_id) liveByAgentId.set(r.agent_id, Math.max(n, liveByAgentId.get(r.agent_id) ?? 0));
+  }
 
   const acctToAgent = new Map<string, string>();
   for (const a of (acctRes.data as any[]) || []) if (a.id && a.agent_id) acctToAgent.set(a.id, a.agent_id);
@@ -266,6 +294,9 @@ export async function computeUsers(): Promise<UsersData> {
         collected: collByDevice.has(id)
           ? collByDevice.get(id)!
           : bookColl ?? 0,
+        live_accounts: (accountId ? liveByAccountId.get(accountId) : undefined)
+          ?? (agentId ? liveByAgentId.get(agentId) : undefined)
+          ?? null,
       phone_verified: !!x.phone_verified || !!sess?.verified,
       session_live: !!sess?.live,
       app_version: b.app_version || null,
@@ -380,7 +411,12 @@ export async function computeUsers(): Promise<UsersData> {
       value: valVals.length ? Math.max(...valVals) : null,
       collected: ds.reduce((s, d) => s + d.collected, 0),
       plan: sub?.plan ?? null,
+      plan_code: sub?.code ?? null,
       sub_status: sub?.status ?? null,
+      live_accounts: (() => {
+        const v = ds.map((d) => d.live_accounts).filter((x): x is number => x != null);
+        return v.length ? Math.max(...v) : agentId ? liveByAgentId.get(agentId) ?? null : null;
+      })(),
       phone_verified: verified,
       // "Onboarded" = a real agent (not just an app-open): has an agent id, is
       // verified, has synced a book, or at least typed an agent name.
@@ -417,5 +453,10 @@ export async function computeUsers(): Promise<UsersData> {
     ai_queries: (aiRes as any).count ?? 0,
   };
 
-  return { rows, totals, region_labels: (cfgRes.data?.value as Record<string, string>) || {} };
+  return {
+    rows,
+    totals,
+    region_labels: (cfgRes.data?.value as Record<string, string>) || {},
+    plans: (planRes.data as TierPlan[]) || [],
+  };
 }

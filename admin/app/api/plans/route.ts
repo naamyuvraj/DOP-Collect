@@ -6,11 +6,25 @@ import { admin } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
+/** The rollout switches this page owns — readable, and writable via PUT. */
+const CONFIG_KEYS = ["payments_enabled", "self_serve_billing", "trial_days"] as const;
+
+/** `max_accounts` from a form: blank / null / 0 means "no ceiling". */
+const ceilingOf = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+const tierOf = (v: unknown): string | null => {
+  const t = String(v ?? "").trim().toLowerCase();
+  return t || null;
+};
+
 const loadPlansData = async () => {
   const sb = admin();
   const [plans, cfg, subs, mrr, devs] = await Promise.all([
     sb.from("plans").select("*").order("sort"),
-    sb.from("app_config").select("key,value").in("key", ["payments_enabled", "trial_days"]),
+    sb.from("app_config").select("key,value").in("key", CONFIG_KEYS as unknown as string[]),
     sb.from("v_subscriptions").select("*").limit(500),
     sb.from("v_mrr").select("*"),
     // v_subscriptions carries agent_id and no name, so the Subscribers table
@@ -41,7 +55,9 @@ const loadPlansData = async () => {
       return {
         agent_id: r.agent_id!,
         agent_name: r.name ?? nameByAgent.get(r.agent_id!) ?? null,
-        plan_code: real?.plan_code ?? "trial",
+        plan_code: real?.plan_code ?? r.plan_code ?? "trial",
+        // Live accounts in their synced book — what the tiers are measured on.
+        live_accounts: r.live_accounts,
         plan_name: r.plan ?? real?.plan_name ?? null,
         // computeUsers already resolves real-row-else-derived-trial.
         status: r.sub_status ?? "none",
@@ -56,7 +72,11 @@ const loadPlansData = async () => {
   for (const row of cfg.data || []) config[(row as any).key] = (row as any).value;
   return {
     plans: plans.data || [],
-    config: { payments_enabled: config.payments_enabled ?? false, trial_days: config.trial_days ?? 14 },
+    config: {
+      payments_enabled: config.payments_enabled ?? false,
+      self_serve_billing: config.self_serve_billing ?? false,
+      trial_days: config.trial_days ?? 60,
+    },
     subscribers: roster,
     mrr: mrr.data || [],
     error: plans.error?.message,
@@ -78,6 +98,8 @@ const readPlans = unstable_cache(loadPlansData, ["plans-data"], {
 // every install is offered WITHOUT an app update. Rollout control:
 //   - payments_enabled (app_config): master kill switch for the whole paywall.
 //   - plans.active: per-plan on/off — hide/show a tier to all users instantly.
+//   - self_serve_billing (app_config): plan cards + checkout in the app.
+//   - plans.tier / plans.max_accounts: book-size pricing (lib/tiers.ts).
 //   - trial_days (app_config): default free-trial length.
 // All writes use the service_role key, server-side only.
 
@@ -116,12 +138,14 @@ export async function POST(req: NextRequest) {
     duration_days: Number(b.duration_days) || 30,
     active: b.active !== false,
     sort: Number(b.sort) || 0,
+    tier: tierOf(b.tier),
+    max_accounts: ceilingOf(b.max_accounts),
   });
-  if (!error) revalidateTag("plans");
+  if (!error) { revalidateTag("plans"); revalidateTag("users"); }
   return NextResponse.json({ ok: !error, error: error?.message });
 }
 
-// PATCH -> update a plan by code (name/price/duration/active/sort)
+// PATCH -> update a plan by code (name/price/duration/active/sort/tier/max_accounts)
 export async function PATCH(req: NextRequest) {
   const bad = guard();
   if (bad) return bad;
@@ -134,10 +158,12 @@ export async function PATCH(req: NextRequest) {
   if (b.duration_days !== undefined) patch.duration_days = Number(b.duration_days) || 0;
   if (b.active !== undefined) patch.active = !!b.active;
   if (b.sort !== undefined) patch.sort = Number(b.sort) || 0;
+  if (b.tier !== undefined) patch.tier = tierOf(b.tier);
+  if (b.max_accounts !== undefined) patch.max_accounts = ceilingOf(b.max_accounts);
   if (!Object.keys(patch).length)
     return NextResponse.json({ ok: false, error: "nothing to update" }, { status: 400 });
   const { error } = await admin().from("plans").update(patch).eq("code", code);
-  if (!error) revalidateTag("plans");
+  if (!error) { revalidateTag("plans"); revalidateTag("users"); }
   return NextResponse.json({ ok: !error, error: error?.message });
 }
 
@@ -158,16 +184,19 @@ export async function DELETE(req: NextRequest) {
   });
 }
 
-// PUT -> set a rollout control flag in app_config (payments_enabled | trial_days)
+// PUT -> set a rollout control flag in app_config
+//   payments_enabled    the paywall gate
+//   self_serve_billing  whether agents may BUY in the app (plan cards + checkout)
+//   trial_days          mirrors the trial row's Days
 export async function PUT(req: NextRequest) {
   const bad = guard();
   if (bad) return bad;
   const { key, value } = await req.json().catch(() => ({}));
-  if (key !== "payments_enabled" && key !== "trial_days")
+  if (!(CONFIG_KEYS as readonly string[]).includes(key))
     return NextResponse.json({ ok: false, error: "unknown config key" }, { status: 400 });
   const { error } = await admin()
     .from("app_config")
     .upsert({ key, value, updated_at: new Date().toISOString() });
-  if (!error) revalidateTag("plans");
+  if (!error) { revalidateTag("plans"); revalidateTag("users"); }
   return NextResponse.json({ ok: !error, error: error?.message });
 }
