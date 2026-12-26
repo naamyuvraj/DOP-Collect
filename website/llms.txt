@@ -8,7 +8,7 @@
 - Platforms: Android 8.0+, Windows 10/11 and web.
 - Portal sync: pulls account balances from dopagent.indiapost.gov.in in one tap. The DOP portal captcha is read on the phone, so the agent does not type it.
 - Due dates: splits dues by fortnight (1st half: 1st–15th, 2nd half: 16th–end of month).
-- Freeze alerts: lists RD accounts that are falling behind ("Freezing soon"), so the agent can collect before 6 missed installments discontinue the account.
+- Freeze alerts: lists RD accounts that are falling behind ("Freezing soon"), so the agent can collect before the account is discontinued (more than 4 missed installments, revivable only within 2 months of the 4th miss).
 - Deposit lists: a cash list on the DOP agent portal holds up to ₹20,000 and 15 accounts (cheque lists: 15 accounts, no rupee limit). DOP Collect packs installments into the fewest lists and can create them all on the portal in one login, saving each list's E-Banking reference.
 - Digital khata bahi: daily and monthly collections, customer history and cash handover calendar. Works without internet; portal sync and list submission need internet.
 - Receipts: sends a payment receipt to the depositor on WhatsApp in Hindi or English.
@@ -22,8 +22,9 @@
 
 ## Agent rules DOP Collect follows
 
-- RD default fee: ₹1 per ₹100 of the monthly deposit, for each month missed.
-- RD advance rebate: ₹4 per ₹100 for 6 or more installments paid in advance; ₹10 per ₹100 for 12.
+- RD default fee: ₹1 per ₹100 of each missed installment, for each month it is late (3 installments paid together a month after the 3rd miss = 3 + 2 + 1 = 6 months of fee).
+- RD advance rebate: ₹10 per ₹100 for 6 to 11 installments paid in advance; ₹40 per ₹100 for every 12 (National Savings RD Scheme 2019, rule 7).
+- RD discontinued account: more than 4 missed installments discontinues the account; it can be revived only within 2 months of the 4th miss, paying the missed installments plus ₹1 per ₹100 per month.
 - RD maturity: quarterly compounding. At 6.7% (rate for July–September 2026), ₹1,000 a month for 5 years matures to about ₹71,366. Rates are revised every quarter; confirm on indiapost.gov.in.
 
 ## Pages
@@ -31,7 +32,12 @@
 - [Home](https://dopcollect.in/): features, how it works, privacy, pricing, free tools and FAQ
 - [हिन्दी (Hindi)](https://dopcollect.in/hi): the product in Hindi
 - [Post Office RD Calculator](https://dopcollect.in/post-office-rd-calculator): RD, TD, MIS, SCSS, NSC and PPF maturity, RD maturity table, default fee and rebate
+- [DOP agent software](https://dopcollect.in/dop-agent-software): what to look for in software for MPKBY and SAS agents
+- [पोस्ट ऑफिस RD कैलकुलेटर (Hindi)](https://dopcollect.in/hi/post-office-rd-calculator): RD maturity calculator and table in Hindi
 - [Guides](https://dopcollect.in/guides): guides for India Post agents
+- [RD default fee and rebate calculator](https://dopcollect.in/guides/rd-default-fee-rebate): late fee and advance rebate from the 2019 scheme rules
+- [RD missed instalments and revival](https://dopcollect.in/guides/rd-missed-instalments): when an RD is discontinued and how to revive it
+- [MPKBY and SAS agent guide](https://dopcollect.in/guides/mpkby-sas-agent): agent work, MPKBY commission, due dates and RD rules
 - [RD deposit list rules](https://dopcollect.in/guides/rd-deposit-list): ₹20,000 cash limit, 15 accounts per list, fee and rebate, step-by-step method
 - [DOP agent portal login and sync](https://dopcollect.in/guides/dop-agent-portal-login): logging in to dopagent.indiapost.gov.in, captcha problems, one-tap sync
 - [About](https://dopcollect.in/about): DEEE Solutions, the team behind DOP Collect
