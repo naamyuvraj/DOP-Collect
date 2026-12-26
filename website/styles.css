@@ -1910,3 +1910,9 @@ html[lang="hi-IN"] h1, html[lang="hi-IN"] h2, html[lang="hi-IN"] h3, html[lang="
   .s-section { padding: 64px 0; }
   .s-section .section-head { margin-bottom: 32px; }
 }
+
+/* Checklists on guide pages (readable on phones, unlike 3-column tables) */
+.check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.check-list li { padding: 0 0 14px; border-bottom: 1px solid var(--line); line-height: 1.6; }
+.check-list li:last-child { border-bottom: 0; padding-bottom: 0; }
+.check-answer { display: inline-block; margin-top: 4px; color: #046C4E; font-weight: 600; }
